@@ -1,4 +1,4 @@
-use tracing::{instrument, warn};
+use tracing::{instrument, warn, debug};
 
 use crate::header::{FileRecordV1V2, HeaderV1, split_off_name};
 use crate::parser::{File, MegParseError, ParseOptions};
@@ -78,7 +78,14 @@ impl<'b, 'o> Iterator for MegFileContentsV1<'b, 'o> {
             let expected_index = self.next_index_front;
             self.next_index_front += 1;
 
-            match record_v1v2_to_file(self.options, self.bytes, names, expected_index, &record) {
+            match record_v1v2_to_file(
+                self.options,
+                self.bytes,
+                names,
+                expected_index,
+                None,
+                &record,
+            ) {
                 Ok(file) => Some(Ok(file)),
                 Err(err) => {
                     self.errored_out = true;
@@ -117,6 +124,10 @@ fn get_names_or_start_parse<'b, 'n>(
         Some(names) => names,
         None => {
             let (n, r) = parse_header_and_names(bytes, options)?;
+            debug!(
+                "File records start offset: {}",
+                r.as_ptr() as usize - bytes.as_ptr() as usize
+            );
             *file_records = r;
             names.insert(n)
         }
@@ -129,12 +140,11 @@ fn parse_header_and_names<'b>(
     full_file: &'b [u8],
     options: &ParseOptions,
 ) -> Result<(Vec<ValidatedName<'b>>, &'b [u8]), MegParseError> {
-    let (header, mut cursor) = HeaderV1::split_off(full_file).ok_or(
-        MegParseError::NotEnoughBytesForHeader {
+    let (header, mut cursor) =
+        HeaderV1::split_off(full_file).ok_or(MegParseError::NotEnoughBytesForHeader {
             file_size: full_file.len(),
             min_bytes: size_of::<HeaderV1>(),
-        },
-    )?;
+        })?;
     let mut names = Vec::with_capacity(header.num_filenames as usize);
     // Read the number of entries needed to fill the names table.
     for name_index in 0..header.num_filenames {
