@@ -1,11 +1,19 @@
 //! Provides helpers for working with Petroglyph chunked files.
 
-pub use chunks::{Chunk, ChunkContent, iter_chunks};
-pub use error::ChunkError;
-pub use minichunk::{MiniChunk, iter_mini_chunks};
+use crate::cursor::{Cursor, FromCursor};
+use crate::error::ChunkError;
+use crate::error::message::typed_input;
 
-pub mod byteblock;
-pub mod chunks;
-pub mod content;
-mod error;
+pub mod chunk;
+pub mod cursor;
+pub mod error;
 pub mod minichunk;
+pub mod wireformat;
+
+/// Decode a slice representing a complete input as some value T.
+pub fn decode<'b, T: FromCursor<'b>>(bytes: &'b [u8]) -> Result<T, ChunkError> {
+    let mut cursor = Cursor::full_file(bytes);
+    let res = cursor.take()?;
+    cursor.reject_unused(typed_input::<T>())?;
+    Ok(res)
+}

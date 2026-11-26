@@ -3,7 +3,7 @@
 
 use anyhow::Context;
 use glam::Vec3;
-use petro_chunked::chunks::ChunksIter;
+use petro_chunked::chunk::ChunksIter;
 use petro_chunked::minichunk::mini_chunk_map;
 use thiserror::Error;
 

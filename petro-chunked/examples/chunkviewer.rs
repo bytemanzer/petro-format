@@ -1,9 +1,12 @@
+use std::fmt;
 use std::path::PathBuf;
+use std::process::exit;
 
 use clap::Parser;
-use petro_chunked::chunks::ChunksIter;
-use petro_chunked::content::DataOrMiniChunks;
-use petro_chunked::{ChunkContent, iter_chunks};
+use petro_chunked::chunk::{Chunk, ChunkContentKind};
+use petro_chunked::cursor::Cursor;
+use petro_chunked::error::ChunkError;
+use petro_chunked::minichunk::MiniChunk;
 
 #[derive(Parser)]
 struct Args {
@@ -11,53 +14,65 @@ struct Args {
     file: PathBuf,
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     tracing_subscriber::fmt::init();
     let args = Args::parse();
-    let content = std::fs::read(&args.file)?;
-    print_chunked_indent(iter_chunks(&content), 0)?;
-    Ok(())
-}
-
-fn print_chunked_indent(chunks: ChunksIter, indent: usize) -> anyhow::Result<()> {
-    for chunk in chunks {
-        let chunk = chunk?;
-        print_indent(indent);
-        println!("Found chunk with ID 0x{:0>8x}", chunk.id());
-        match chunk.content() {
-            ChunkContent::Data(data) => print_data_or_mini(data, indent + 4),
-            ChunkContent::Chunks(children) => print_chunked_indent(children, indent + 4)?,
+    let content = match std::fs::read(&args.file) {
+        Ok(content) => content,
+        Err(err) => {
+            eprintln!("{err:#}");
+            exit(1);
         }
+    };
+    let mut cursor = Cursor::full_file(&content);
+    let res = cursor.take_with_ctx(
+        format!("while reading file {}", args.file.display()),
+        |cursor| print_chunked(cursor, Indent::new(0)),
+    );
+    if let Err(err) = res {
+        eprintln!("{err:#}");
+        exit(1);
+    }
+}
+
+/// Interpret the cursor as a series of chunks and print them.
+fn print_chunked(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkError> {
+    while !cursor.is_empty() {
+        let chunk: Chunk = cursor.take()?;
+        println!(
+            "{indent}Found chunk with ID 0x{:0>8x} at offset {}",
+            chunk.id(),
+            chunk.pos()
+        );
+        chunk.decode_with(|kind, cursor| match kind {
+            ChunkContentKind::Data => print_data_or_mini(cursor, indent.bump()),
+            ChunkContentKind::Chunks => print_chunked(cursor, indent.bump()),
+        })?;
     }
     Ok(())
 }
 
-fn print_indent(indent: usize) {
-    for _ in 0..indent {
-        print!(" ");
-    }
-}
-
-fn print_data_or_mini(data: DataOrMiniChunks, indent: usize) {
-    let mini_chunks = data.as_mini_chunks().collect::<Result<Vec<_>, _>>();
-    match mini_chunks {
-        Ok(mini_chunks) if mini_chunks.iter().all(|chunk| chunk.id() != 0) => {
+fn print_data_or_mini(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkError> {
+    match cursor.take::<Vec<MiniChunk>>() {
+        Ok(mini_chunks) => {
             for chunk in mini_chunks {
-                print_indent(indent);
-                println!("Mini-Chunk ID 0x{:0>2x}", chunk.id());
-                print_data(chunk.content(), indent + 4);
+                println!(
+                    "{indent}Mini-Chunk ID 0x{:0>2x} at offset {}",
+                    chunk.id(),
+                    chunk.pos()
+                );
+                chunk.decode_with(|cursor| Ok(print_data(cursor.take_all(), indent.bump())))?;
             }
+            Ok(())
         }
-        _ => {
-            print_data(&data, indent);
-        }
+        // If the whole chunk isn't valid mini-chunks, print it as raw data instead.
+        Err(_) => Ok(print_data(cursor.take_all(), indent)),
     }
 }
 
-fn print_data(data: &[u8], indent: usize) {
+fn print_data(data: &[u8], indent: Indent) {
     const MAX_WIDTH: usize = 20;
-    print_indent(indent);
-    print!("[");
+    print!("{indent}[");
     for (i, &b) in data[..data.len().min(MAX_WIDTH)].iter().enumerate() {
         if i != 0 {
             print!(" ");
@@ -68,4 +83,32 @@ fn print_data(data: &[u8], indent: usize) {
         print!(" ...");
     }
     println!("]");
+}
+
+#[derive(Copy, Clone, Debug)]
+struct Indent {
+    depth: usize,
+}
+
+impl Indent {
+    fn new(depth: usize) -> Self {
+        Self { depth }
+    }
+
+    fn bump(&self) -> Indent {
+        Indent {
+            depth: self.depth + 4,
+        }
+    }
+}
+
+impl fmt::Display for Indent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const SPACE: &'static str = "                    ";
+        for idx in (0..self.depth).step_by(SPACE.len()) {
+            let n = (self.depth - idx).min(SPACE.len());
+            f.write_str(&SPACE[..n])?;
+        }
+        Ok(())
+    }
 }

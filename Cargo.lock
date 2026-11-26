@@ -4970,13 +4970,11 @@ dependencies = [
 name = "petro-alo"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bitflags 2.13.2",
  "clap",
  "glam 0.33.12",
  "petro-chunked",
  "regex",
- "thiserror 2.0.21",
  "tracing-subscriber",
 ]
 
@@ -4984,8 +4982,6 @@ dependencies = [
 name = "petro-chunked"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "byteorder",
  "clap",
  "glam 0.33.12",
  "thiserror 2.0.21",
