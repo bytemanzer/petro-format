@@ -505,7 +505,7 @@ impl SubmeshVertexData {
         let mut res = Self::with_capacity(num_verts, vertex_format);
         for idx in 0..num_verts {
             cursor.take_with_ctx(DecodingVertex(idx), |cursor| {
-                res.push_vertex(Vertex::take_from::<V2>(cursor)?, vertex_format);
+                res.push_vertex(Vertex::take_from::<V2>(cursor)?, vertex_format)?;
                 Ok(())
             })?;
         }
@@ -513,7 +513,7 @@ impl SubmeshVertexData {
     }
 
     /// Push a vertex to the vertex buffer, only copying fields indicated by the vertex format.
-    fn push_vertex(&mut self, vertex: Vertex, format: VertexFormat) {
+    fn push_vertex(&mut self, vertex: Vertex, format: VertexFormat) -> Result<(), ChunkError> {
         trait PushIf<T> {
             fn push_if(&mut self, cond: bool, val: T);
         }
@@ -532,9 +532,26 @@ impl SubmeshVertexData {
         self.tangents.push_if(format.contains(VertexFormat::TangentBinormals), vertex.tangent);
         self.binormals.push_if(format.contains(VertexFormat::TangentBinormals), vertex.binormal);
         self.colors.push_if(format.contains(VertexFormat::Colors), vertex.color);
-        self.bone_indices.push_if(format.contains(VertexFormat::Bones), vertex.bone_indices);
+        if format.contains(VertexFormat::Bones) {
+            self.bone_indices.push(squash_bone_indices(vertex.bone_indices)?);
+        }
         self.bone_weights.push_if(format.contains(VertexFormat::Bones), vertex.bone_weights);
+        Ok(())
     }
+}
+
+/// Squashes bone indices from 32 bits to 16. Only 24 bone mappings are allowed per submesh anyway,
+/// so there's no loss, but we could hit out-of-range values.
+fn squash_bone_indices([a, b, c, d]: [u32; 4]) -> Result<[u16; 4], ChunkError> {
+    fn squash(val: u32) -> Result<u16, ChunkError> {
+        val.try_into().map_err(|_| {
+            ChunkError::new_unanchored(
+                ChunkErrorKind::InvalidValue,
+                format!("bone index {val} too large to fit into u16"),
+            )
+        })
+    }
+    Ok([squash(a)?, squash(b)?, squash(c)?, squash(d)?])
 }
 
 struct Vertex {
@@ -545,7 +562,7 @@ struct Vertex {
     binormal: [f32; 3],
     color: [f32; 4],
     // Indexes into the bone_mappings array.
-    bone_indices: [u16; 4],
+    bone_indices: [u32; 4],
     bone_weights: [f32; 4],
 }
 
