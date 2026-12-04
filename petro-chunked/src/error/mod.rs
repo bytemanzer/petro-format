@@ -132,6 +132,11 @@ impl ChunkError {
         &self.message_data().message
     }
 
+    /// Offset in the file where the error occurred, if known.
+    pub fn pos(&self) -> Option<usize> {
+        self.message_data().pos
+    }
+
     /// Gets the context data for the contexts of the error.
     fn context_data(&self) -> &[ContextData] {
         &self.combined_message_and_context[1..]
@@ -141,6 +146,12 @@ impl ChunkError {
     /// to the outermost.
     pub fn context(&self) -> ContextIter<'_> {
         ContextIter(self.context_data().iter())
+    }
+
+    /// Get an iterator over the context messages of this error, along with the corresponding file
+    /// locations associated with those contexts. Iterates from innermost context to the outermost.
+    pub fn context_positions(&self) -> ContextPosIter<'_> {
+        ContextPosIter(self.context_data().iter())
     }
 
     /// Add a context message to this error with the given byte offset.
@@ -163,7 +174,7 @@ impl ChunkError {
 
 impl fmt::Display for ChunkError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.kind, self.message())?;
+        write!(f, "{}: {}", self.kind, self.message_data())?;
         let context = self.context_data();
         if f.alternate() {
             for (idx, ctx) in context.iter().enumerate() {
@@ -179,10 +190,12 @@ impl fmt::Display for ChunkError {
     }
 }
 
+impl std::error::Error for ChunkError {}
+
 /// Iterator over context messages of a [`ChunkError`].
 pub struct ContextIter<'c>(std::slice::Iter<'c, ContextData>);
 
-/// Mapper for ContextIter next messages.
+/// Mapper for [ContextIter] next messages.
 fn ctx_msg(context: &ContextData) -> &dyn Message {
     &context.message
 }
@@ -228,6 +241,56 @@ impl<'c> ExactSizeIterator for ContextIter<'c> {
 }
 
 impl<'c> FusedIterator for ContextIter<'c> {}
+
+/// Iterator over context messages and context positions of a [`ChunkError`].
+pub struct ContextPosIter<'c>(std::slice::Iter<'c, ContextData>);
+
+/// Mapper for [ContextPosIter] next values.
+fn ctx_msg_pos(context: &ContextData) -> (&dyn Message, Option<usize>) {
+    (&context.message, context.pos)
+}
+
+impl<'c> Iterator for ContextPosIter<'c> {
+    type Item = (&'c dyn Message, Option<usize>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(ctx_msg_pos)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        self.0.nth(n).map(ctx_msg_pos)
+    }
+
+    fn count(self) -> usize {
+        self.0.count()
+    }
+
+    fn last(self) -> Option<Self::Item> {
+        self.0.last().map(ctx_msg_pos)
+    }
+}
+
+impl<'c> DoubleEndedIterator for ContextPosIter<'c> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.next_back().map(ctx_msg_pos)
+    }
+
+    fn nth_back(&mut self, n: usize) -> Option<Self::Item> {
+        self.0.nth_back(n).map(ctx_msg_pos)
+    }
+}
+
+impl<'c> ExactSizeIterator for ContextPosIter<'c> {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl<'c> FusedIterator for ContextPosIter<'c> {}
 
 /// Option extension trait for turning missing optionals into missing requird chunk errors.
 pub trait RequireExt {
