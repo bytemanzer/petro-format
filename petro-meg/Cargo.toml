@@ -9,7 +9,7 @@ readme = "README.md"
 keywords = ["gamedev", "petroglyph", "mega+file"]
 categories.workspace = true
 documentation = "https://docs.rs/petro-meg"
-repository = "https://github.com/zstewar1/petro-meg"
+repository = "https://github.com/bytemanzer/petro-format"
 
 [features]
 default = ["dynamic_version", "reader", "writer"]

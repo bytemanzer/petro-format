@@ -8,7 +8,7 @@ license.workspace = true
 readme = "README.md"
 keywords = ["gamedev", "petroglyph", "mega+file"]
 categories.workspace = true
-repository = "https://github.com/zstewar1/petro-format"
+repository = "https://github.com/bytemanzer/petro-format"
 
 [dependencies]
 clap.workspace = true
