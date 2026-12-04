@@ -370,12 +370,12 @@ impl ExtractCmd {
                 );
             } else {
                 println!("Extracting {} to {}", file.name(), out_path.display());
-                if let Some(parent) = out_path.parent() {
-                    if let Err(e) = std::fs::create_dir_all(parent) {
-                        eprintln!("Failed to create output directory {}: {e}", parent.display());
-                        eprintln!("Skipping file {}", file.name());
-                        continue;
-                    }
+                if let Some(parent) = out_path.parent()
+                    && let Err(e) = std::fs::create_dir_all(parent)
+                {
+                    eprintln!("Failed to create output directory {}: {e}", parent.display());
+                    eprintln!("Skipping file {}", file.name());
+                    continue;
                 }
                 if let Err(e) = write_to(&out_path, context.read_file(file)) {
                     eprintln!("Failed to write output file {}: {e}", out_path.display());

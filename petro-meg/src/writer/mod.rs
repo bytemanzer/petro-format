@@ -7,7 +7,6 @@ use std::fs::File;
 use std::hash::Hasher;
 use std::io::{self, BufRead, BufReader, Cursor, Read, Seek, Write};
 use std::iter::FusedIterator;
-use std::u32;
 
 use ain::AinChar;
 use byteorder::{LE, WriteBytesExt as _};
@@ -134,23 +133,19 @@ impl<F, V> MegBuilder<F, V> {
     /// Get an iterator over the paths and files in this builder.
     pub fn iter(
         &self,
-    ) -> impl Iterator<Item = (&MegPath, &F)> + DoubleEndedIterator + ExactSizeIterator + FusedIterator
-    {
+    ) -> impl DoubleEndedIterator<Item = (&MegPath, &F)> + ExactSizeIterator + FusedIterator {
         self.files.iter().map(|(path, file)| (path.as_path(), file))
     }
 
     /// Get an iterator over the paths in this builder.
     pub fn paths(
         &self,
-    ) -> impl Iterator<Item = &MegPath> + DoubleEndedIterator + ExactSizeIterator + FusedIterator
-    {
+    ) -> impl DoubleEndedIterator<Item = &MegPath> + ExactSizeIterator + FusedIterator {
         self.files.keys().map(|path| path.as_path())
     }
 
     /// Get an iterator over the files in this builder.
-    pub fn files(
-        &self,
-    ) -> impl Iterator<Item = &F> + DoubleEndedIterator + ExactSizeIterator + FusedIterator {
+    pub fn files(&self) -> impl DoubleEndedIterator<Item = &F> + ExactSizeIterator + FusedIterator {
         self.files.values()
     }
 }
