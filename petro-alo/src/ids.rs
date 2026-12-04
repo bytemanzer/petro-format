@@ -1,4 +1,5 @@
 //! Chunk ID constants for ALO and ALA files.
+#![allow(dead_code)]
 
 // ALO chunk IDs:
 pub const SKELETON: u32 = 0x0000_0200;
@@ -30,11 +31,14 @@ pub const SUBMESH_ANIM_MAP: u32 = 0x0001_0006;
 pub const SUBMESH_COLLISION: u32 = 0x0000_1200;
 
 pub const LIGHT: u32 = 0x0000_1300;
+pub const LIGHT_NAME: u32 = 0x0000_1301;
+pub const LIGHT_DATA: u32 = 0x0000_1302;
 
 pub const CONNECTION: u32 = 0x0000_0600;
 pub const CONNECTION_COUNT: u32 = 0x0000_0601;
 pub const CONNECTION_COUNT_OBJECT: u8 = 0x01;
 pub const CONNECTION_COUNT_PROXY: u8 = 0x04;
+pub const CONNECTION_COUNT_DAZZLE: u8 = 0x09;
 pub const CONNECTION_OBJECT: u32 = 0x0000_0602;
 pub const CONNECTION_OBJECT_OBJ: u8 = 0x02;
 pub const CONNECTION_OBJECT_BONE: u8 = 0x03;
@@ -43,6 +47,7 @@ pub const CONNECTION_PROXY_NAME: u8 = 0x05;
 pub const CONNECTION_PROXY_BONE: u8 = 0x06;
 pub const CONNECTION_PROXY_HIDDEN: u8 = 0x07;
 pub const CONNECTION_PROXY_ADSH: u8 = 0x08;
+pub const CONNECTION_DAZZLE: u32 = 0x0000_0604;
 
 pub const PARTICLES: u32 = 0x0000_0900;
 

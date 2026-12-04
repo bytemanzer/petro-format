@@ -199,12 +199,10 @@ impl<'b> FromCursor<'b> for BoneData {
         match chunk.id() {
             ids::BONE_V1 => chunk.decode_data::<BoneDataV1>().map(|bd| bd.0),
             ids::BONE_V2 => chunk.decode_data::<BoneDataV2>().map(|bd| bd.0),
-            _ => {
-                return Err(chunk.expected(one_of!(
-                    typed_chunk::<BoneDataV1>(ids::BONE_V1),
-                    typed_chunk::<BoneDataV2>(ids::BONE_V2)
-                )));
-            }
+            _ => Err(chunk.expected(one_of!(
+                typed_chunk::<BoneDataV1>(ids::BONE_V1),
+                typed_chunk::<BoneDataV2>(ids::BONE_V2)
+            ))),
         }
     }
 }
