@@ -3,7 +3,9 @@
 use std::fmt;
 
 use crate::cursor::{Cursor, CursorPosContext, FromCursor};
-use crate::error::message::{FormatDescription, invalid_bool_value, out_of_range_int};
+use crate::error::message::{
+    FormatDescription, decoding_index, invalid_bool_value, out_of_range_int, while_decoding,
+};
 use crate::error::{ChunkError, ChunkErrorKind};
 
 #[cfg(feature = "glam")]
@@ -158,6 +160,32 @@ impl<'b> FromCursor<'b> for Usize32 {
     }
 }
 
+/// A vector of usize indices packed as 32 bites on the wire.
+pub struct VecUsize32(pub Vec<usize>);
+
+impl FormatDescription for VecUsize32 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a vector of usize values that are packed as 32-bit integers"
+        } else {
+            "VecUsize32"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for VecUsize32 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        cursor.take_with_ctx(while_decoding::<Self>(), |cursor| {
+            let mut res = Vec::new();
+            while !cursor.is_empty() {
+                let Usize32(value) = cursor.take_ctx(decoding_index(res.len()))?;
+                res.push(value);
+            }
+            Ok(VecUsize32(res))
+        })
+    }
+}
+
 /// An optional index, packed as 32 bits on the wire. As a special case, a value of 0xFFFFFFFF means
 /// `None`.
 pub struct OptUsize32(pub Option<usize>);
@@ -219,8 +247,8 @@ mod glam {
         fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
             cursor.take_with_ctx("while decoding 3 packed rows of a transform matrix", |cursor| {
                 let row0 = cursor.take_ctx("decoding row 0")?;
-                let row1 = cursor.take_ctx("decoding row 0")?;
-                let row2 = cursor.take_ctx("decoding row 0")?;
+                let row1 = cursor.take_ctx("decoding row 1")?;
+                let row2 = cursor.take_ctx("decoding row 2")?;
                 Ok(TransformMat(Mat4::from_rows(row0, row1, row2, Vec4::new(0.0, 0.0, 0.0, 1.0))))
             })
         }

@@ -59,6 +59,7 @@ impl<'b> Cursor<'b> {
     /// Lets decoders in this crate (such as `CString`) skip bytes from this cursor.
     pub(crate) fn skip_unchecked(&mut self, n: usize) {
         self.view = &self.view[n..];
+        self.pos += n;
     }
 
     /// Try to skip some unused bytes, producing an error if the requested number of bytes are not

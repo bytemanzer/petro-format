@@ -228,7 +228,7 @@ impl<'b> FromCursor<'b> for MiniChunk<'b> {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(
                     f,
-                    "not enough bytes to decode body for mini-chunk 0x{:0>8x}, want {} got {}",
+                    "not enough bytes to decode body for mini-chunk 0x{:0>2x}, want {} got {}",
                     self.id, self.want, self.got
                 )
             }

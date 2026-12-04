@@ -286,15 +286,6 @@ impl<T> RequireExt for Option<T> {
 }
 
 /// Runs the given closure with extra context. If the closure produces a [`ChunkError`], the
-/// provided context message will be attached to it.
-pub fn with_context<F, T>(message: impl Message, pos: usize, func: F) -> Result<T, ChunkError>
-where
-    F: FnOnce() -> Result<T, ChunkError>,
-{
-    func().map_err(|err| err.with_context(message, pos))
-}
-
-/// Runs the given closure with extra context. If the closure produces a [`ChunkError`], the
 /// provided context message will be attached to it. The message is unanchored, meaning it does not
 /// trace to a specific byte offset in the file.
 pub fn with_unanchored_context<F, T>(message: impl Message, func: F) -> Result<T, ChunkError>

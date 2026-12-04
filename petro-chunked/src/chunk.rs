@@ -124,7 +124,7 @@ impl<'b> Chunk<'b> {
         self.decode_with_ctx(message, |actual, cursor| {
             // If the chunk body is empty, then it doesn't *actually* contain child chunks, so the
             // flag may be unset, but we are allowed to decode it as a chunk container.
-            if actual == expected || (actual == ChunkContentKind::Chunks && cursor.is_empty()) {
+            if actual == expected || (expected == ChunkContentKind::Chunks && cursor.is_empty()) {
                 decoder(cursor)
             } else {
                 Err(ChunkError::new(
@@ -332,6 +332,16 @@ impl<'b> Chunk<'b> {
         F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
     {
         self.collect_kind_with_name(chunk_name, collector, ChunkContentKind::Chunks, decoder)
+    }
+
+    /// Wraps this chunk in additional context that will be added on error, before proceeding with
+    /// inner handling.
+    pub fn with_ctx<F, T>(self, context: impl Message, func: F) -> Result<T, ChunkError>
+    where
+        F: FnOnce(Chunk) -> Result<T, ChunkError>,
+    {
+        let pos = self.pos;
+        func(self).map_err(|err| err.with_context(context, pos))
     }
 }
 

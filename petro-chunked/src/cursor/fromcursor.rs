@@ -94,7 +94,7 @@ impl<M: Message, const N: usize> fmt::Debug for DescribeArray<M, N> {
 impl<M: Message, const N: usize> fmt::Display for DescribeArray<M, N> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if f.alternate() {
-            write!(f, "an array of {N} {}]", self.0)
+            write!(f, "an array of {N} {}", self.0)
         } else {
             write!(f, "[{ty}; {N}]", ty = self.0)
         }
@@ -344,7 +344,7 @@ impl DescribeType for CString {
 
     fn describe() -> Self::Description {
         DescribeString {
-            bare_name: stringify!(&CString),
+            bare_name: stringify!(CString),
             utf8: false,
         }
     }
