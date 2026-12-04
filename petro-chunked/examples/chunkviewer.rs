@@ -58,14 +58,11 @@ fn print_data_or_mini(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkEr
                     Ok(())
                 })?;
             }
-            Ok(())
         }
         // If the whole chunk isn't valid mini-chunks, print it as raw data instead.
-        Err(_) => {
-            print_data(cursor.take_all(), indent);
-            Ok(())
-        }
+        Err(_) => print_data(cursor.take_all(), indent),
     }
+    Ok(())
 }
 
 fn print_data(data: &[u8], indent: Indent) {
