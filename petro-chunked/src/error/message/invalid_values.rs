@@ -72,7 +72,7 @@ pub fn invalid_bool_value<T: DescribeType, I>(intval: I) -> InvalidBoolValue<T::
     InvalidBoolValue { typename: T::describe(), intval }
 }
 
-/// Reports that a bool value had an invalid format.
+/// Reports that an integer value was out of range for the target type.
 #[derive(Debug)]
 pub struct OutOfRangeInt<T, I> {
     typename: T,
@@ -89,8 +89,7 @@ where
     }
 }
 
-/// Creates a message that says `"unable to decode {typename}, {val} is not a valid boolean
-/// (expected 0 or 1)"`.
+/// Creates a message that says `"unable to decode {typename}, {val} is out of range for type"`.
 pub fn out_of_range_int<T: DescribeType, I>(val: I) -> OutOfRangeInt<T::Description, I> {
     OutOfRangeInt { typename: T::describe(), val }
 }
