@@ -1,0 +1,8 @@
+[package]
+name = "petro-format"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+categories.workspace = true
+
+[dependencies]
