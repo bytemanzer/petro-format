@@ -1,0 +1,16 @@
+[package]
+name = "petro-chunked"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = []
+glam = ["dep:glam"]
+
+[dependencies]
+glam = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+clap.workspace = true
+tracing-subscriber.workspace = true

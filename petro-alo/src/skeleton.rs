@@ -1,0 +1,340 @@
+use std::fmt;
+
+use glam::Mat4;
+use petro_chunked::chunk::Chunk;
+use petro_chunked::cursor::{Cursor, FromCursor};
+use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
+use petro_chunked::error::{ChunkError, ChunkErrorKind, with_context};
+use petro_chunked::one_of;
+use petro_chunked::wireformat::{Bool32, OptUsize32, TransformMat, Usize32};
+
+use crate::context::DecodingBone;
+use crate::ids;
+
+/// The Skeleton from an ALO file.
+#[derive(Default, Debug)]
+pub struct Skeleton {
+    /// The bones that make up the skeleton.
+    pub bones: Vec<Bone>,
+}
+
+impl FormatDescription for Skeleton {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "an ALO skeleton"
+        } else {
+            "Skeleton"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Skeleton {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let chunk: Chunk = cursor.take()?;
+        let SkeletonHeader { bone_count } = chunk.expect_data(ids::BONE_COUNT)?;
+
+        let mut bones = Vec::with_capacity(bone_count);
+        for idx in 0..bone_count {
+            with_context(DecodingBone(idx), cursor.pos(), || {
+                let chunk: Chunk = cursor.take()?;
+                let mut bone: Bone = chunk.expect_chunks(ids::BONE)?;
+                match bone.parent {
+                    None => {
+                        if !bones.is_empty() {
+                            return Err(ChunkError::new_unanchored(
+                                ChunkErrorKind::InvalidValue,
+                                format!(
+                                    "bone {idx} has no parent but only bone 0 is allowed to be parentless"
+                                ),
+                            ));
+                        }
+                    }
+                    Some(parent) => {
+                        let parent: &Bone = match bones.get(parent) {
+                            Some(parent) => parent,
+                            None => {
+                                return Err(ChunkError::new_unanchored(
+                                    ChunkErrorKind::InvalidValue,
+                                    format!(
+                                        "bone {idx} tries to reference parent {parent}, but bones \
+                                        can only refer to earlier bone indexes"
+                                    ),
+                                ));
+                            }
+                        };
+                        bone.local_to_global = parent.local_to_global * bone.local_to_parent;
+                    }
+                }
+                bones.push(bone);
+                Ok(())
+            })?;
+        }
+
+        Ok(Skeleton { bones })
+    }
+}
+
+/// Header parser for the skeleton.
+struct SkeletonHeader {
+    /// Numer of bones in the model.
+    bone_count: usize,
+}
+
+impl FormatDescription for SkeletonHeader {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a skeleton header"
+        } else {
+            "SkeletonHeader"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for SkeletonHeader {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let Usize32(bone_count) = cursor.take_ctx(decoding_field("bone_count"))?;
+        cursor.skip_ctx("while skipping trailing padding", 124)?;
+        Ok(Self { bone_count })
+    }
+}
+
+/// A bone in an ALO file.
+#[derive(Debug)]
+pub struct Bone {
+    /// Name of the bone.
+    pub name: String,
+    /// Index of the parent bone, if any.
+    ///
+    /// Every bone other than the first (root) will have a parent.
+    pub parent: Option<usize>,
+    /// Whether things attached to the bone are visible.
+    pub visible: bool,
+    /// TODO: figure out how to interpet the billboard flags.
+    pub billboard: BillboardMode,
+    /// Matrix which transforms from this bone to the parent bone.
+    pub local_to_parent: Mat4,
+    /// Matrix which transforms from this bone to global space.
+    pub local_to_global: Mat4,
+    /// List of proxies that should attach to this bone.
+    pub proxies: Vec<Proxy>,
+}
+
+impl FormatDescription for Bone {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() { "a bone" } else { "Bone" })
+    }
+}
+
+impl<'b> FromCursor<'b> for Bone {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let BoneName { name } =
+            cursor.take_chunk_data_ctx(decoding_field("name"), ids::BONE_NAME)?;
+        let BoneData {
+            parent,
+            visible,
+            billboard,
+            local_to_parent,
+        } = cursor.take_ctx("while decoding bone data")?;
+        Ok(Bone {
+            name,
+            parent,
+            visible,
+            billboard,
+            local_to_parent,
+            local_to_global: local_to_parent,
+            proxies: Vec::new(),
+        })
+    }
+}
+
+/// Container to help parse a bone name chunk.
+struct BoneName {
+    name: String,
+}
+
+impl FormatDescription for BoneName {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "the name of a bone"
+        } else {
+            "BoneName"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for BoneName {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        Ok(Self {
+            name: cursor.take()?,
+        })
+    }
+}
+
+/// Chunk parser for Bone data. Extracts a chunk, decides whether it is v1 or v2 bone data and then
+/// parses its content as data.
+struct BoneData {
+    /// Index of the parent bone, if any.
+    ///
+    /// Every bone other than the first (root) will have a parent.
+    pub parent: Option<usize>,
+    /// Whether things attached to the bone are visible.
+    pub visible: bool,
+    /// TODO: figure out how to interpet the billboard flags.
+    pub billboard: BillboardMode,
+    /// Matrix which transforms from this bone to the parent bone.
+    pub local_to_parent: Mat4,
+}
+
+impl FormatDescription for BoneData {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a bone data chunk (v1 or v2)"
+        } else {
+            "BoneData"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for BoneData {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let chunk: Chunk = cursor.take()?;
+        match chunk.id() {
+            ids::BONE_V1 => chunk.decode_data::<BoneDataV1>().map(|bd| bd.0),
+            ids::BONE_V2 => chunk.decode_data::<BoneDataV2>().map(|bd| bd.0),
+            _ => {
+                return Err(chunk.expected(one_of!(
+                    typed_chunk::<BoneDataV1>(ids::BONE_V1),
+                    typed_chunk::<BoneDataV2>(ids::BONE_V2)
+                )));
+            }
+        }
+    }
+}
+
+/// Parser for V1 bone data.
+struct BoneDataV1(BoneData);
+
+impl FormatDescription for BoneDataV1 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a v1 bone data struct"
+        } else {
+            "BoneDataV1"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for BoneDataV1 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
+        let Bool32(visible) = cursor.take_ctx(decoding_field("visible"))?;
+        let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
+        Ok(BoneDataV1(BoneData {
+            parent,
+            visible,
+            billboard: BillboardMode::Disable,
+            local_to_parent,
+        }))
+    }
+}
+
+/// Parser for V2 bone data.
+struct BoneDataV2(BoneData);
+
+impl FormatDescription for BoneDataV2 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a v2 bone data struct"
+        } else {
+            "BoneDataV2"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for BoneDataV2 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
+        let Bool32(visible) = cursor.take_ctx(decoding_field("visible"))?;
+        let billboard = cursor.take_ctx(decoding_field("billboard"))?;
+        let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
+        Ok(BoneDataV2(BoneData {
+            parent,
+            visible,
+            billboard,
+            local_to_parent,
+        }))
+    }
+}
+
+/// A proxy object that gets loaded and automatically attached to a bone.
+#[derive(Debug)]
+pub struct Proxy {
+    /// Name of the proxy object to attach. If this proxy has an ALT level, that will appear as part
+    /// of the name.
+    pub name: String,
+    /// Whether this proxy is initially hidden.
+    pub hidden: bool,
+    /// For an ALT proxy, don't make the proxy visible when the alt-level changes to the target alt
+    /// by decreasing.
+    pub alt_decrease_stay_hidden: bool,
+}
+
+/// How a bone should apply billboarding.
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
+pub enum BillboardMode {
+    /// No billboarding.
+    #[default]
+    Disable = 0,
+    /// Rotate so the negative Y axis faces the camera.
+    Parallel = 1,
+    /// Effectively identical to Parallel.
+    Face = 2,
+    /// Rotate around only the Z-Axis to face the camera.
+    ZAxisView = 3,
+    /// Rotate only around the Z-Axis but face the light instead of the camera.
+    ZAxisLight = 4,
+    /// Rotate only around the Z-Axis, but parallel to the wind instead of the camera.
+    ZAxisWind = 5,
+    /// Used to orient the texture used for the "glow" of "atmosphere" on planets in e.g. the
+    /// galactic view. Rotates around the root rather than its own center.
+    SunlightGlow = 6,
+    /// Rotates a plane positioned at <x, 0, 0> so that its local -Y faces the camera, then rotates
+    /// around the parent Z and X to position it in the correct spot in the sky for the light
+    /// direction.
+    Sun = 7,
+}
+
+impl FormatDescription for BillboardMode {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a 32 bit billboard mode id"
+        } else {
+            "BillboardMode"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for BillboardMode {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let mode: u32 = cursor.take_ctx("decoding billboard mode")?;
+        let mode = match mode {
+            0 => Self::Disable,
+            1 => Self::Parallel,
+            2 => Self::Face,
+            3 => Self::ZAxisView,
+            4 => Self::ZAxisLight,
+            5 => Self::ZAxisWind,
+            6 => Self::SunlightGlow,
+            7 => Self::Sun,
+            _ => {
+                return Err(ChunkError::new(
+                    ChunkErrorKind::InvalidValue,
+                    format!("unrecognized billboard mode {mode}"),
+                    pos,
+                ));
+            }
+        };
+        Ok(mode)
+    }
+}

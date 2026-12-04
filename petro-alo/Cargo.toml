@@ -1,0 +1,13 @@
+[package]
+name = "petro-alo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bitflags.workspace = true
+glam.workspace = true
+petro-chunked = { workspace = true, features = ["glam"] }
+
+[dev-dependencies]
+clap.workspace = true
+tracing-subscriber.workspace = true

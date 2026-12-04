@@ -1,0 +1,236 @@
+//! Provides helpers for unpacking certain Rust types from alternate wire-format types.
+
+use std::fmt;
+
+use crate::cursor::{Cursor, CursorPosContext, FromCursor};
+use crate::error::message::{FormatDescription, invalid_bool_value, out_of_range_int};
+use crate::error::{ChunkError, ChunkErrorKind};
+
+#[cfg(feature = "glam")]
+#[doc(inline)]
+pub use self::glam::*;
+
+/// A boolean storead as an 8-bit 0 or 1 on the wire.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub struct Bool8(pub bool);
+
+impl From<bool> for Bool8 {
+    fn from(value: bool) -> Self {
+        Self(value)
+    }
+}
+
+impl From<Bool8> for bool {
+    fn from(value: Bool8) -> Self {
+        value.0
+    }
+}
+
+impl FormatDescription for Bool8 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "an 8-bit bool value"
+        } else {
+            "Bool8"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Bool8 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let [byte] = cursor.take_array().wrong_len_for::<Self>()?;
+        match *byte {
+            0 => Ok(Bool8(false)),
+            1 => Ok(Bool8(true)),
+            other => Err(ChunkError::new(
+                ChunkErrorKind::InvalidValue,
+                invalid_bool_value::<Self, u8>(other),
+                pos,
+            )),
+        }
+    }
+}
+
+/// A boolean stored as a 32-bit 0 or 1.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub struct Bool32(pub bool);
+
+impl From<bool> for Bool32 {
+    fn from(value: bool) -> Self {
+        Self(value)
+    }
+}
+
+impl From<Bool32> for bool {
+    fn from(value: Bool32) -> Self {
+        value.0
+    }
+}
+
+impl FormatDescription for Bool32 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "an 32-bit bool value"
+        } else {
+            "Bool32"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Bool32 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        match u32::from_le_bytes(*bytes) {
+            0 => Ok(Bool32(false)),
+            1 => Ok(Bool32(true)),
+            other => Err(ChunkError::new(
+                ChunkErrorKind::InvalidValue,
+                invalid_bool_value::<Self, u32>(other),
+                pos,
+            )),
+        }
+    }
+}
+
+/// A Usize packed as 8 bits on the wire.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub struct Usize8(pub usize);
+
+impl From<usize> for Usize8 {
+    fn from(value: usize) -> Self {
+        Self(value)
+    }
+}
+
+impl From<Usize8> for usize {
+    fn from(value: Usize8) -> Self {
+        value.0
+    }
+}
+
+impl FormatDescription for Usize8 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a usize packed as an 8-bit integer"
+        } else {
+            "Usize8"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Usize8 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let [byte] = cursor.take_array().wrong_len_for::<Self>()?;
+        Ok(Usize8((*byte).into()))
+    }
+}
+
+/// A Usize packed as 32 bits on the wire.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub struct Usize32(pub usize);
+
+impl FormatDescription for Usize32 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a usize packed as a 32-bit integer"
+        } else {
+            "Usize32"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Usize32 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        let val = u32::from_le_bytes(*bytes);
+        match val.try_into() {
+            Ok(val) => Ok(Usize32(val)),
+            // This is unreachable in practice on all platforms we care about.
+            Err(_) => Err(ChunkError::new(
+                ChunkErrorKind::InvalidValue,
+                out_of_range_int::<Self, u32>(val),
+                pos,
+            )),
+        }
+    }
+}
+
+/// An optional index, packed as 32 bits on the wire. As a special case, a value of 0xFFFFFFFF means
+/// `None`.
+pub struct OptUsize32(pub Option<usize>);
+
+impl FormatDescription for OptUsize32 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "an optional usize packed as a 32-bit integer, with u32::MAX meaning None"
+        } else {
+            "OptUsize32"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for OptUsize32 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        let val = u32::from_le_bytes(*bytes);
+        if val == u32::MAX {
+            return Ok(OptUsize32(None));
+        }
+        match val.try_into() {
+            Ok(val) => Ok(OptUsize32(Some(val))),
+            // This is unreachable in practice on all platforms we care about.
+            Err(_) => Err(ChunkError::new(
+                ChunkErrorKind::InvalidValue,
+                out_of_range_int::<Self, u32>(val),
+                pos,
+            )),
+        }
+    }
+}
+
+#[cfg(feature = "glam")]
+mod glam {
+    use std::fmt;
+
+    use glam::{Mat4, Vec4};
+
+    use crate::cursor::{Cursor, FromCursor};
+    use crate::error::ChunkError;
+    use crate::error::message::FormatDescription;
+
+    /// A 4x4 transform matrix stored as 3 rows of four columns.
+    pub struct TransformMat(pub Mat4);
+
+    impl FormatDescription for TransformMat {
+        fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str(if f.alternate() {
+                "a 4x4 transform matrix stored as the first three rows"
+            } else {
+                "TransformMat"
+            })
+        }
+    }
+
+    impl<'b> FromCursor<'b> for TransformMat {
+        fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+            cursor.take_with_ctx(
+                "while decoding 3 packed rows of a transform matrix",
+                |cursor| {
+                    let row0 = cursor.take_ctx("decoding row 0")?;
+                    let row1 = cursor.take_ctx("decoding row 0")?;
+                    let row2 = cursor.take_ctx("decoding row 0")?;
+                    Ok(TransformMat(Mat4::from_rows(
+                        row0,
+                        row1,
+                        row2,
+                        Vec4::new(0.0, 0.0, 0.0, 1.0),
+                    )))
+                },
+            )
+        }
+    }
+}
