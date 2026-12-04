@@ -7,9 +7,7 @@ use std::iter::FusedIterator;
 
 use thiserror::Error;
 
-use crate::error::message::{
-    DescribeType, MissingRequired, typed_chunk, typed_mini_chunk,
-};
+use crate::error::message::{DescribeType, MissingRequired, typed_chunk, typed_mini_chunk};
 pub mod message;
 
 /// Identifies the general category of a [`ChunkError`].
@@ -157,10 +155,8 @@ impl ChunkError {
     /// Add a context message to this error. The context is unanchored, meaning it does not trace to
     /// a specific byte offset in the file.
     pub fn with_unanchored_context(mut self, message: impl Message) -> Self {
-        self.combined_message_and_context.push(ContextData {
-            message: Box::new(message),
-            pos: None,
-        });
+        self.combined_message_and_context
+            .push(ContextData { message: Box::new(message), pos: None });
         self
     }
 }

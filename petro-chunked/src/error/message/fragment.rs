@@ -76,10 +76,7 @@ pub const fn named_chunk<N>(id: u32, name: N) -> NamedChunk<N> {
 
 /// Gets a message fragment which prints `"chunk 0x{id:0>8x} ({typename})"`.
 pub fn typed_chunk<T: DescribeType>(id: u32) -> NamedChunk<T::Description> {
-    NamedChunk {
-        id,
-        name: T::describe(),
-    }
+    NamedChunk { id, name: T::describe() }
 }
 
 /// Fragment that just prints `"chunk body"`.
@@ -127,10 +124,7 @@ impl<M: Display> Display for TypedMiniChunk<M> {
 
 /// Gets a message fragment which prints `"mini-chunk 0x{id:0>2x} ({typename})"`.
 pub fn typed_mini_chunk<T: DescribeType>(id: u8) -> TypedMiniChunk<T::Description> {
-    TypedMiniChunk {
-        id,
-        typename: T::describe(),
-    }
+    TypedMiniChunk { id, typename: T::describe() }
 }
 
 /// Fragment that just prints `"mini-chunk body"`.
@@ -158,7 +152,5 @@ impl<M: Display> Display for TypedInput<M> {
 
 /// Gets a message fragment that prints `"input while decoding {typename:#}"`
 pub fn typed_input<T: DescribeType>() -> TypedInput<T::Description> {
-    TypedInput {
-        typename: T::describe(),
-    }
+    TypedInput { typename: T::describe() }
 }

@@ -36,10 +36,7 @@ fn main() -> anyhow::Result<()> {
 fn show_bone_anims(anims: &[BoneAnimation], all_unk: &mut BTreeSet<Option<u32>>, indent: Indent) {
     for bone in anims {
         all_unk.insert(bone.unknown_prop);
-        println!(
-            "{indent}{} ({}): unk={:?}",
-            bone.name, bone.bone_index, bone.unknown_prop
-        )
+        println!("{indent}{} ({}): unk={:?}", bone.name, bone.bone_index, bone.unknown_prop)
     }
 }
 
@@ -55,9 +52,7 @@ impl Indent {
 
     #[allow(unused)]
     fn bump(&self) -> Indent {
-        Indent {
-            depth: self.depth + 4,
-        }
+        Indent { depth: self.depth + 4 }
     }
 }
 

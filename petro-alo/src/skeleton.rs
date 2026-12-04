@@ -4,7 +4,7 @@ use glam::Mat4;
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
-use petro_chunked::error::{ChunkError, ChunkErrorKind, with_context};
+use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use petro_chunked::one_of;
 use petro_chunked::wireformat::{Bool32, OptUsize32, TransformMat, Usize32};
 
@@ -35,7 +35,7 @@ impl<'b> FromCursor<'b> for Skeleton {
 
         let mut bones = Vec::with_capacity(bone_count);
         for idx in 0..bone_count {
-            with_context(DecodingBone(idx), cursor.pos(), || {
+            cursor.take_with_ctx(DecodingBone(idx), |cursor| {
                 let chunk: Chunk = cursor.take()?;
                 let mut bone: Bone = chunk.expect_chunks(ids::BONE)?;
                 match bone.parent {
@@ -164,9 +164,7 @@ impl FormatDescription for BoneName {
 
 impl<'b> FromCursor<'b> for BoneName {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        Ok(Self {
-            name: cursor.take()?,
-        })
+        Ok(Self { name: cursor.take()? })
     }
 }
 

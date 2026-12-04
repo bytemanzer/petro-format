@@ -200,13 +200,9 @@ impl<F: FileContent, V: WriteVersion> MegBuilder<F, V> {
     pub fn build<W: Write>(self, writer: &mut W) -> Result<u64, BuildMegError> {
         let names_start = self.version_settings.header_size();
         let names_len = self.name_records_len()?;
-        let names_end = names_start
-            .checked_add(names_len)
-            .ok_or(BuildMegError::OffsetTooLarge)?;
+        let names_end = names_start.checked_add(names_len).ok_or(BuildMegError::OffsetTooLarge)?;
         let files_len = self.file_records_len()?;
-        let files_end = names_end
-            .checked_add(files_len)
-            .ok_or(BuildMegError::OffsetTooLarge)?;
+        let files_end = names_end.checked_add(files_len).ok_or(BuildMegError::OffsetTooLarge)?;
 
         #[derive(Copy, Clone)]
         struct DataOffset {
@@ -249,21 +245,13 @@ impl<F: FileContent, V: WriteVersion> MegBuilder<F, V> {
             files_end,
             names_len,
         )?;
-        debug_assert!(
-            writer.total_written() == names_start as u64,
-            "miscalculated header length"
-        );
-        self.version_settings
-            .write_names(&mut writer, self.files.keys().map(CrcPath::as_path))?;
-        debug_assert!(
-            writer.total_written() == names_end as u64,
-            "miscalculated names length"
-        );
+        debug_assert!(writer.total_written() == names_start as u64, "miscalculated header length");
+        self.version_settings.write_names(&mut writer, self.files.keys().map(CrcPath::as_path))?;
+        debug_assert!(writer.total_written() == names_end as u64, "miscalculated names length");
         for (idx, name) in self.files.keys().enumerate() {
             let crc = name.crc();
             let DataOffset { start, size, .. } = data_offsets[idx];
-            self.version_settings
-                .write_file_record(&mut writer, crc, idx as u32, start, size)?;
+            self.version_settings.write_file_record(&mut writer, crc, idx as u32, start, size)?;
         }
         debug_assert!(
             writer.total_written() == files_end as u64,
@@ -300,25 +288,18 @@ impl<F: FileContent, V: WriteVersion> MegBuilder<F, V> {
         let mut names_len = 0u32;
         for name in self.files.keys() {
             let record_len = name_record_len(name.as_path(), self.name_length_limit)?;
-            names_len = names_len
-                .checked_add(record_len)
-                .ok_or(BuildMegError::OffsetTooLarge)?;
+            names_len = names_len.checked_add(record_len).ok_or(BuildMegError::OffsetTooLarge)?;
         }
-        self.version_settings
-            .adjust_len(names_len)
-            .ok_or(BuildMegError::OffsetTooLarge)
+        self.version_settings.adjust_len(names_len).ok_or(BuildMegError::OffsetTooLarge)
     }
 
     /// Get the total length of all the file records combined.
     fn file_records_len(&self) -> Result<u32, BuildMegError> {
         let num_files: u32 =
-            self.files
-                .len()
-                .try_into()
-                .map_err(|_| BuildMegError::TooManyFiles {
-                    files: self.files.len(),
-                    limit: self.version_settings.file_limit(),
-                })?;
+            self.files.len().try_into().map_err(|_| BuildMegError::TooManyFiles {
+                files: self.files.len(),
+                limit: self.version_settings.file_limit(),
+            })?;
         if num_files > self.version_settings.file_limit() {
             return Err(BuildMegError::TooManyFiles {
                 files: self.files.len(),
@@ -649,19 +630,14 @@ impl<T: Borrow<MegPath>> Borrow<CrcPath<MegPath>> for CrcPath<T> {
 fn crc_cmp_impl(lhs: &CrcPath<MegPath>, rhs: &CrcPath<MegPath>) -> Ordering {
     // Compare CRC codes first, then break ties in the case of hash collisions with the actual path
     // value.
-    lhs.crc()
-        .cmp(&rhs.crc())
-        .then_with(|| lhs.path.cmp(&rhs.path))
+    lhs.crc().cmp(&rhs.crc()).then_with(|| lhs.path.cmp(&rhs.path))
 }
 
 /// Gets the number of bytes needed for the given name's name record. Errors if the name exceeds the
 /// length limit.
 fn name_record_len(name: &MegPath, limit: u16) -> Result<u32, BuildMegError> {
     if name.len() > limit as usize {
-        Err(BuildMegError::NameTooLong {
-            len: name.len(),
-            limit,
-        })
+        Err(BuildMegError::NameTooLong { len: name.len(), limit })
     } else {
         // Add the 2 bytes needed for the length field of the name record.
         let record_len = size_of::<u16>() + name.len();

@@ -323,13 +323,11 @@ fn read_meg_meta<S: ReaderState, R: Read>(
             warn!("{err}");
         }
         let name =
-            names
-                .get_mut(record.name as usize)
-                .ok_or(MegReadError::NameIndexOutOfRange {
-                    file_index,
-                    name_index: record.name,
-                    num_names: state.num_filenames(),
-                })?;
+            names.get_mut(record.name as usize).ok_or(MegReadError::NameIndexOutOfRange {
+                file_index,
+                name_index: record.name,
+                num_names: state.num_filenames(),
+            })?;
         let name = if options.validate_names_unique {
             name.take().ok_or(MegReadError::NameAlreadyUsed {
                 file_index,
@@ -375,10 +373,7 @@ fn read_names<R: Read>(
         // All versions use the same u16 file name length.
         let name_len = reader.read_u16::<LE>()? as usize;
         if name_len > WIN_PATH_LIMIT {
-            let err = MegReadError::NameTooLong {
-                name_index,
-                name_len,
-            };
+            let err = MegReadError::NameTooLong { name_index, name_len };
             if options.validate_name_length {
                 return Err(err);
             }
@@ -389,10 +384,7 @@ fn read_names<R: Read>(
         let name = match MegPathBuf::from_bytes(raw_name) {
             Ok(name) => name,
             Err(path_error) => {
-                return Err(MegReadError::InvalidName {
-                    name_index,
-                    path_error,
-                });
+                return Err(MegReadError::InvalidName { name_index, path_error });
             }
         };
         trace!("Read name at index {name_index}: {name}");
@@ -438,17 +430,9 @@ impl FileEntry {
 
     /// Get the range of the original MEGA file occupied by this file's contents.
     pub fn range(&self) -> Range<usize> {
-        let start: usize = self
-            .start
-            .try_into()
-            .expect("start was outside the range of usize");
-        let size: usize = self
-            .size
-            .try_into()
-            .expect("size was outside the range of usize");
-        let end = start
-            .checked_add(size)
-            .expect("start+size overflowed usize");
+        let start: usize = self.start.try_into().expect("start was outside the range of usize");
+        let size: usize = self.size.try_into().expect("size was outside the range of usize");
+        let end = start.checked_add(size).expect("start+size overflowed usize");
         start..end
     }
 
@@ -496,10 +480,7 @@ impl FileEntry {
         #[cfg(feature = "v3")]
         let reader = if self.encrypted {
             let Some(ref key) = options.key else {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    MegReadError::MissingKey,
-                ));
+                return Err(io::Error::new(io::ErrorKind::Unsupported, MegReadError::MissingKey));
             };
             let amount_to_read = round_up_to_block(self.size as u64);
             // The inner 'take' is to grab the correct block contents for the file, rounded up to
@@ -560,10 +541,7 @@ impl<R: Read> Read for ReadLenChecker<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let read = self.inner.read(buf)?;
         if read == 0 && self.inner.limit() > 0 {
-            Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Data for this file is incomplete.",
-            ))
+            Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Data for this file is incomplete."))
         } else {
             Ok(read)
         }

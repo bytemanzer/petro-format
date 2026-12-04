@@ -25,10 +25,10 @@ fn main() {
         }
     };
     let mut cursor = Cursor::full_file(&content);
-    let res = cursor.take_with_ctx(
-        format!("while reading file {}", args.file.display()),
-        |cursor| print_chunked(cursor, Indent::new(0)),
-    );
+    let res = cursor
+        .take_with_ctx(format!("while reading file {}", args.file.display()), |cursor| {
+            print_chunked(cursor, Indent::new(0))
+        });
     if let Err(err) = res {
         eprintln!("{err:#}");
         exit(1);
@@ -39,11 +39,7 @@ fn main() {
 fn print_chunked(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkError> {
     while !cursor.is_empty() {
         let chunk: Chunk = cursor.take()?;
-        println!(
-            "{indent}Found chunk with ID 0x{:0>8x} at offset {}",
-            chunk.id(),
-            chunk.pos()
-        );
+        println!("{indent}Found chunk with ID 0x{:0>8x} at offset {}", chunk.id(), chunk.pos());
         chunk.decode_with(|kind, cursor| match kind {
             ChunkContentKind::Data => print_data_or_mini(cursor, indent.bump()),
             ChunkContentKind::Chunks => print_chunked(cursor, indent.bump()),
@@ -56,11 +52,7 @@ fn print_data_or_mini(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkEr
     match cursor.take::<Vec<MiniChunk>>() {
         Ok(mini_chunks) => {
             for chunk in mini_chunks {
-                println!(
-                    "{indent}Mini-Chunk ID 0x{:0>2x} at offset {}",
-                    chunk.id(),
-                    chunk.pos()
-                );
+                println!("{indent}Mini-Chunk ID 0x{:0>2x} at offset {}", chunk.id(), chunk.pos());
                 chunk.decode_with(|cursor| Ok(print_data(cursor.take_all(), indent.bump())))?;
             }
             Ok(())
@@ -96,9 +88,7 @@ impl Indent {
     }
 
     fn bump(&self) -> Indent {
-        Indent {
-            depth: self.depth + 4,
-        }
+        Indent { depth: self.depth + 4 }
     }
 }
 

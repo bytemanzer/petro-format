@@ -74,10 +74,7 @@ impl<'b> Chunk<'b> {
     pub fn expected<M: Message>(self, expected: M) -> ChunkError {
         ChunkError::new(
             ChunkErrorKind::InvalidChunkStructure,
-            Unexpected {
-                expected,
-                actual: chunk(self.id),
-            },
+            Unexpected { expected, actual: chunk(self.id) },
             self.pos,
         )
     }
@@ -391,20 +388,11 @@ impl<'b> FromCursor<'b> for Chunk<'b> {
         let body = cursor.take_n(len).map_err(|err| {
             ChunkError::new(
                 ChunkErrorKind::WrongDataLength,
-                WrongLenForChunkBody {
-                    id,
-                    want: err.want,
-                    got: err.got,
-                },
+                WrongLenForChunkBody { id, want: err.want, got: err.got },
                 err.pos,
             )
         })?;
-        Ok(Chunk {
-            pos,
-            id,
-            kind,
-            body,
-        })
+        Ok(Chunk { pos, id, kind, body })
     }
 }
 
@@ -431,11 +419,7 @@ impl<'b> FromCursor<'b> for LenKind {
         let field = u32::from_le_bytes(*bytes);
         let len = field & 0x7fff_ffff;
         let len = len.try_into().map_err(|_| {
-            ChunkError::new(
-                ChunkErrorKind::InvalidValue,
-                out_of_range_int::<Self, u32>(len),
-                pos,
-            )
+            ChunkError::new(ChunkErrorKind::InvalidValue, out_of_range_int::<Self, u32>(len), pos)
         })?;
         let kind = if field & 0x8000_0000 != 0 {
             ChunkContentKind::Chunks

@@ -21,10 +21,7 @@ impl ReadMegMeta for GuessVersion {
 
         // If the numbers match, guess that this is V1.
         if id1 == id2 {
-            let state = ReadStateV1 {
-                num_filenames: id1,
-                num_files: id2,
-            };
+            let state = ReadStateV1 { num_filenames: id1, num_files: id2 };
             return read_meg_meta(state, reader, options);
         }
         if (id1 != u32::MAX && id1 != 0x8FFF_FFFF) || id2 != ID2 {
@@ -72,11 +69,7 @@ impl ReadMegMeta for GuessVersion {
         // If it looks like a V2 name instead, we'll have to rewind to put the reader back. But we
         // don't have a guarantee of "seekability" here, so instead we'll chain a cursor over the
         // bytes we just read to reinsert them back at the front of the reader.
-        let state = ReadStateV2 {
-            data_start,
-            num_filenames,
-            num_files,
-        };
+        let state = ReadStateV2 { data_start, num_filenames, num_files };
         let reader = io::Cursor::new(bytes).chain(reader);
         read_meg_meta(state, reader, options)
     }

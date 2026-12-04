@@ -1,4 +1,3 @@
-
 use crate::context::ObjectKind;
 
 use light::Light;

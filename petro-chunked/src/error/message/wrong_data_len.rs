@@ -63,11 +63,7 @@ pub struct UnusedBytesIn<M> {
 
 impl<M: Display> Display for UnusedBytesIn<M> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(
-            f,
-            "{} unused bytes at end of {:#}",
-            self.unused, self.container
-        )
+        write!(f, "{} unused bytes at end of {:#}", self.unused, self.container)
     }
 }
 

@@ -8,7 +8,6 @@ type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
 
 use super::Key;
 
-
 /// 128 bit AES block size.
 const BLOCK_SIZE: usize = 16;
 
@@ -53,15 +52,9 @@ impl<W: Write> EncryptingWriter<W> {
     }
 
     pub(crate) fn new_with_capacity(inner: W, key: &Key, capacity: usize) -> Self {
-        assert!(
-            capacity > 0,
-            "must have positive capacity in order to encrypt"
-        );
+        assert!(capacity > 0, "must have positive capacity in order to encrypt");
         let capacity = round_up_to_block(capacity as u64);
-        assert!(
-            capacity <= usize::MAX as u64,
-            "Next block size above capacity exceeds uszie max"
-        );
+        assert!(capacity <= usize::MAX as u64, "Next block size above capacity exceeds uszie max");
         Self {
             enc: Aes128CbcEnc::new((&key.key).into(), (&key.iv).into()),
             buf: Vec::with_capacity(capacity as usize),
@@ -113,11 +106,7 @@ impl<W: ?Sized + Write> EncryptingWriter<W> {
 
         impl<'a> BufGuard<'a> {
             fn new(buffer: &'a mut Vec<u8>, encrypted: usize) -> Self {
-                Self {
-                    buffer,
-                    encrypted,
-                    written: 0,
-                }
+                Self { buffer, encrypted, written: 0 }
             }
 
             /// The unwritten part of the buffer

@@ -33,18 +33,12 @@ impl Display for DecodingObject {
 
 /// Create context for decoding the nth object as a mesh.
 pub(crate) fn decoding_mesh(idx: usize) -> DecodingObject {
-    DecodingObject {
-        idx,
-        kind: ObjectKind::Mesh,
-    }
+    DecodingObject { idx, kind: ObjectKind::Mesh }
 }
 
 /// Create context for decoding the nth object as a light.
 pub(crate) fn decoding_light(idx: usize) -> DecodingObject {
-    DecodingObject {
-        idx,
-        kind: ObjectKind::Light,
-    }
+    DecodingObject { idx, kind: ObjectKind::Light }
 }
 
 /// Context message for validating the nth submesh in some parent mesh.
@@ -70,6 +64,19 @@ pub(crate) struct ValidatingObjectConnection(
 impl Display for ValidatingObjectConnection {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         write!(f, "while validating object connection {}", self.0)
+    }
+}
+
+/// Context message for validating the bone indices on a particular vertex.
+#[derive(Debug)]
+pub(crate) struct ValidatingVertexBoneIdx(
+    /// Index of the vertex being validated.
+    pub usize,
+);
+
+impl Display for ValidatingVertexBoneIdx {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while validating bone indices for vertex {}", self.0)
     }
 }
 
@@ -135,5 +142,18 @@ pub(crate) struct DecodingPrimitive(
 impl Display for DecodingPrimitive {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         write!(f, "while decoding primitive {}", self.0)
+    }
+}
+
+/// Context message saying the primitive index being decoded.
+#[derive(Debug)]
+pub(crate) struct DecodingVertex(
+    /// Index of the vertex being decoded.
+    pub usize,
+);
+
+impl Display for DecodingVertex {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while decoding vertex {}", self.0)
     }
 }

@@ -84,9 +84,8 @@ struct ReadContext {
 impl ReadContext {
     /// Read the MEGA file metadata for the context.
     fn read_meg_meta(&mut self) -> Vec<FileEntry> {
-        let res = self
-            .mega_version
-            .read_meg_meta_opt(BufReader::new(&mut self.file), &self.options);
+        let res =
+            self.mega_version.read_meg_meta_opt(BufReader::new(&mut self.file), &self.options);
         match res {
             Ok(files) => files,
             Err(e) => {
@@ -373,10 +372,7 @@ impl ExtractCmd {
                 println!("Extracting {} to {}", file.name(), out_path.display());
                 if let Some(parent) = out_path.parent() {
                     if let Err(e) = std::fs::create_dir_all(parent) {
-                        eprintln!(
-                            "Failed to create output directory {}: {e}",
-                            parent.display()
-                        );
+                        eprintln!("Failed to create output directory {}: {e}", parent.display());
                         eprintln!("Skipping file {}", file.name());
                         continue;
                     }

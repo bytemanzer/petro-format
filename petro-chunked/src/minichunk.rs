@@ -85,10 +85,7 @@ impl<'b> MiniChunk<'b> {
     pub fn expected<M: Message>(self, expected: M) -> ChunkError {
         ChunkError::new(
             ChunkErrorKind::InvalidChunkStructure,
-            Unexpected {
-                expected,
-                actual: mini_chunk(self.id),
-            },
+            Unexpected { expected, actual: mini_chunk(self.id) },
             self.pos,
         )
     }
@@ -246,11 +243,7 @@ impl<'b> FromCursor<'b> for MiniChunk<'b> {
         let body = cursor.take_n(len).map_err(|err| {
             ChunkError::new(
                 ChunkErrorKind::WrongDataLength,
-                WrongLenForMiniChunkBody {
-                    id,
-                    want: err.want,
-                    got: err.got,
-                },
+                WrongLenForMiniChunkBody { id, want: err.want, got: err.got },
                 err.pos,
             )
         })?;

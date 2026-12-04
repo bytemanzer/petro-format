@@ -130,10 +130,7 @@ where
 
             /// Returns true if all values are initialized.
             fn done(&self) -> bool {
-                debug_assert!(
-                    self.initialized <= N,
-                    "initialized counter past end of array"
-                );
+                debug_assert!(self.initialized <= N, "initialized counter past end of array");
                 self.initialized == N
             }
 
@@ -291,11 +288,7 @@ impl<'b, T: FromCursor<'b>> FromCursor<'b> for Vec<T> {
 /// Helper for string decoding which lets you specify which type the error message says.
 fn take_cstr<'b, T: DescribeType>(cursor: &mut Cursor<'b>) -> Result<&'b CStr, ChunkError> {
     let s = CStr::from_bytes_until_nul(cursor.view()).map_err(|err| {
-        ChunkError::new(
-            ChunkErrorKind::InvalidValue,
-            str_missing_nul::<T>(err),
-            cursor.pos(),
-        )
+        ChunkError::new(ChunkErrorKind::InvalidValue, str_missing_nul::<T>(err), cursor.pos())
     })?;
     cursor.skip_unchecked(s.to_bytes_with_nul().len());
     Ok(s)
@@ -367,18 +360,10 @@ impl<'b> FromCursor<'b> for CString {
 /// Helper for utf-8 string decoding which lets you specify which type the error message says.
 fn take_str<'b, T: DescribeType>(cursor: &mut Cursor<'b>) -> Result<&'b str, ChunkError> {
     let cstr = CStr::from_bytes_until_nul(cursor.view()).map_err(|err| {
-        ChunkError::new(
-            ChunkErrorKind::InvalidValue,
-            str_missing_nul::<T>(err),
-            cursor.pos(),
-        )
+        ChunkError::new(ChunkErrorKind::InvalidValue, str_missing_nul::<T>(err), cursor.pos())
     })?;
     let s = cstr.to_str().map_err(|err| {
-        ChunkError::new(
-            ChunkErrorKind::InvalidValue,
-            str_invalid_utf8::<T>(err),
-            cursor.pos(),
-        )
+        ChunkError::new(ChunkErrorKind::InvalidValue, str_invalid_utf8::<T>(err), cursor.pos())
     })?;
     cursor.skip_unchecked(cstr.to_bytes_with_nul().len());
     Ok(s)
@@ -388,10 +373,7 @@ impl DescribeType for &str {
     type Description = DescribeString;
 
     fn describe() -> Self::Description {
-        DescribeString {
-            bare_name: stringify!(&str),
-            utf8: true,
-        }
+        DescribeString { bare_name: stringify!(&str), utf8: true }
     }
 }
 
@@ -423,10 +405,7 @@ impl DescribeType for &Path {
     type Description = DescribeString;
 
     fn describe() -> Self::Description {
-        DescribeString {
-            bare_name: stringify!(&Path),
-            utf8: true,
-        }
+        DescribeString { bare_name: stringify!(&Path), utf8: true }
     }
 }
 

@@ -24,10 +24,7 @@ impl<T: Display> Display for StrMissingNul<T> {
 pub fn str_missing_nul<T: DescribeType>(
     err: FromBytesUntilNulError,
 ) -> StrMissingNul<T::Description> {
-    StrMissingNul {
-        typename: T::describe(),
-        err,
-    }
+    StrMissingNul { typename: T::describe(), err }
 }
 
 /// Message struct which states that some string type is not valid UTF-8
@@ -45,10 +42,7 @@ impl<T: Display> Display for StrInvalidUtf8<T> {
 
 /// Create a message which says `"unable to decode {typename}, {err}"`
 pub fn str_invalid_utf8<T: DescribeType>(err: Utf8Error) -> StrInvalidUtf8<T::Description> {
-    StrInvalidUtf8 {
-        typename: T::describe(),
-        err,
-    }
+    StrInvalidUtf8 { typename: T::describe(), err }
 }
 
 /// Reports that a bool value had an invalid format.
@@ -75,10 +69,7 @@ where
 /// Creates a message that says `"unable to decode {typename}, {val} is not a valid boolean
 /// (expected 0 or 1)".
 pub fn invalid_bool_value<T: DescribeType, I>(intval: I) -> InvalidBoolValue<T::Description, I> {
-    InvalidBoolValue {
-        typename: T::describe(),
-        intval,
-    }
+    InvalidBoolValue { typename: T::describe(), intval }
 }
 
 /// Reports that a bool value had an invalid format.
@@ -94,19 +85,12 @@ where
     T: Display,
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(
-            f,
-            "unable to decode {:#}, {} is out of range for type",
-            self.typename, self.val,
-        )
+        write!(f, "unable to decode {:#}, {} is out of range for type", self.typename, self.val,)
     }
 }
 
 /// Creates a message that says `"unable to decode {typename}, {val} is not a valid boolean
 /// (expected 0 or 1)"`.
 pub fn out_of_range_int<T: DescribeType, I>(val: I) -> OutOfRangeInt<T::Description, I> {
-    OutOfRangeInt {
-        typename: T::describe(),
-        val,
-    }
+    OutOfRangeInt { typename: T::describe(), val }
 }

@@ -57,15 +57,9 @@ impl<R> DecryptingReader<R> {
     ///
     /// Panics
     pub(crate) fn new_with_capacity(inner: R, key: &Key, capacity: usize) -> Self {
-        assert!(
-            capacity > 0,
-            "must have positive capacity in order to decrypt"
-        );
+        assert!(capacity > 0, "must have positive capacity in order to decrypt");
         let capacity = round_up_to_block(capacity as u64);
-        assert!(
-            capacity <= usize::MAX as u64,
-            "Next block size above capacity exceeds uszie max"
-        );
+        assert!(capacity <= usize::MAX as u64, "Next block size above capacity exceeds uszie max");
         let buf = Box::new_zeroed_slice(capacity as usize);
         // SAFETY: 0 is always a valid value for u8.
         let buf = unsafe { buf.assume_init() };

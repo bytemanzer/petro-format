@@ -12,12 +12,18 @@ use petro_chunked::error::message::{
     DescribeType, FormatDescription, NamedChunk, WhileDecoding, decoding_field, named_chunk,
     typed_chunk,
 };
-use petro_chunked::error::{ChunkError, ChunkErrorKind, Message, RequireExt, with_context};
+use petro_chunked::error::{
+    ChunkError, ChunkErrorKind, Message, RequireExt, for_each_unanchored_ctx,
+    with_unanchored_context,
+};
 use petro_chunked::minichunk::MiniChunk;
-use petro_chunked::wireformat::{Bool32, Usize32};
+use petro_chunked::wireformat::{Bool32, Usize32, VecUsize32};
 use petro_chunked::{named_mini_chunk_id, one_of};
 
-use crate::context::{DecodingPrimitive, DecodingShaderParam, DecodingSubmesh};
+use crate::context::{
+    DecodingPrimitive, DecodingShaderParam, DecodingSubmesh, DecodingVertex,
+    ValidatingVertexBoneIdx,
+};
 use crate::ids;
 
 /// A mesh in an ALO model.
@@ -55,12 +61,12 @@ impl<'b> FromCursor<'b> for Mesh {
         } = cursor.take_chunk_data_ctx("decoding mesh info", ids::MESH_INFO)?;
         let mut submeshes = Vec::new();
         for idx in 0..submesh_count {
-            with_context(DecodingSubmesh(idx), cursor.pos(), || {
+            cursor.take_with_ctx(DecodingSubmesh(idx), |cursor| {
                 let submesh = cursor.take()?;
                 // TODO: Validation
                 submeshes.push(submesh);
                 Ok(())
-            });
+            })?;
         }
         Ok(Mesh {
             name,
@@ -234,10 +240,8 @@ impl<'b> FromCursor<'b> for SubmeshData {
         const ANIM_MAP: NamedChunk<&str> = named_chunk(ids::SUBMESH_ANIM_MAP, "AnimationMapping");
         const COL: NamedChunk<&str> = named_chunk(ids::SUBMESH_COLLISION, "CollisionTree");
 
-        let SubmeshHeader {
-            num_verts,
-            num_primitives,
-        } = cursor.take_chunk_data(ids::SUBMESH_INFO)?;
+        let SubmeshHeader { num_verts, num_primitives } =
+            cursor.take_chunk_data(ids::SUBMESH_INFO)?;
         let vertex_format = cursor.take_chunk_data(ids::SUBMESH_VERTEX_FORMAT)?;
         let mut primitives = None;
         let mut vertex_data = None;
@@ -247,11 +251,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
             match chunk.id() {
                 ids::SUBMESH_INDEX_BUF => {
                     chunk.collect_data_with_name(INDEX_BUF, &mut primitives, |cursor| {
-                        let mut primitives = Vec::with_capacity(num_primitives);
-                        for idx in 0..num_primitives {
-                            primitives.push(cursor.take_ctx(DecodingPrimitive(idx))?);
-                        }
-                        Ok(primitives)
+                        take_index_buf(cursor, num_verts, num_primitives)
                     })?
                 }
                 ids::SUBMESH_VERTEX_BUF_V1 => {
@@ -286,7 +286,12 @@ impl<'b> FromCursor<'b> for SubmeshData {
                             SubmeshVertexData::take_from::<true>(cursor, num_verts, vertex_format)
                         })?);
                 }
-                ids::SUBMESH_ANIM_MAP => todo!(),
+                ids::SUBMESH_ANIM_MAP => {
+                    chunk.collect_data_with_name(ANIM_MAP, &mut bone_mappings, |cursor| {
+                        let VecUsize32(mappings) = cursor.take()?;
+                        Ok(mappings)
+                    })?
+                }
                 ids::SUBMESH_COLLISION => {
                     // We ignore collision for now.
                 }
@@ -295,16 +300,50 @@ impl<'b> FromCursor<'b> for SubmeshData {
                 }
             }
         }
+
+        let primitives = primitives.require_chunk(ids::SUBMESH_INDEX_BUF, cursor.pos())?;
+        let vertex_data = vertex_data
+            .require("a vertex buffer chunk (0x00010005 or 0x00010007)", cursor.pos())?;
+        let bone_mappings = bone_mappings.unwrap_or_default();
+        validate_bone_indices(&vertex_data.bone_indices, bone_mappings.len())?;
+
         Ok(Self {
             vertex_format,
-            primitives: primitives.require_chunk(ids::SUBMESH_INDEX_BUF, cursor.pos())?,
-            vertex_data: vertex_data.require(
-                "a vertex buffer chunk (0x00010005 or 0x00010007)",
-                cursor.pos(),
-            )?,
-            bone_mappings: bone_mappings.unwrap_or_default(),
+            primitives,
+            vertex_data,
+            bone_mappings,
         })
     }
+}
+
+/// Decode the index buffer.
+fn take_index_buf(
+    cursor: &mut Cursor<'_>,
+    num_verts: usize,
+    num_primitives: usize,
+) -> Result<Vec<[u16; 3]>, ChunkError> {
+    let mut primitives = Vec::with_capacity(num_primitives);
+    for idx in 0..num_primitives {
+        let prim = cursor.take_with_ctx(DecodingPrimitive(idx), |cursor| {
+            let pos = cursor.pos();
+            let prim: [u16; 3] = cursor.take()?;
+            for vert in prim {
+                if vert as usize >= num_verts {
+                    return Err(ChunkError::new(
+                        ChunkErrorKind::InvalidValue,
+                        format!(
+                            "primitive {prim:?} refers to vertex {vert} but only {num_verts} verts \
+                            are defined"
+                        ),
+                        pos,
+                    ));
+                }
+            }
+            Ok(prim)
+        })?;
+        primitives.push(prim);
+    }
+    Ok(primitives)
 }
 
 /// Header for a submesh chunk, contained in its own child chunk.
@@ -330,10 +369,7 @@ impl<'b> FromCursor<'b> for SubmeshHeader {
         let Usize32(num_verts) = cursor.take_ctx(decoding_field("num_verts"))?;
         let Usize32(num_primitives) = cursor.take_ctx(decoding_field("num_primitives"))?;
         cursor.skip_ctx("while skipping trailing padding", 120)?;
-        Ok(Self {
-            num_verts,
-            num_primitives,
-        })
+        Ok(Self { num_verts, num_primitives })
     }
 }
 
@@ -423,148 +459,6 @@ impl<'b> FromCursor<'b> for VertexFormat {
     }
 }
 
-impl Submesh {
-    /// Parse a Submesh from the materials and data chunks.
-    fn parse(materials: ChunkContent, data: ChunkContent) -> anyhow::Result<Self> {
-        let shader =
-            Shader::parse(materials).context("parsing the submesh material information")?;
-
-        let mut data = data.children()?;
-
-        #[derive(Error, Debug, Copy, Clone)]
-        #[error("parsing the submesh info (chunk 00010001)")]
-        struct SubmeshInfoCtx;
-        let (U32Usize(num_vertices), U32Usize(num_primitives), _padding): (_, _, &[u8; 120]) = data
-            .expect_chunk(ids::SUBMESH_INFO)
-            .context(SubmeshInfoCtx)?
-            .data()
-            .context(SubmeshInfoCtx)?
-            .convert()
-            .context(SubmeshInfoCtx)?;
-
-        #[derive(Error, Debug, Copy, Clone)]
-        #[error("parsing the submesh vertex format (chunk 00010002)")]
-        struct VertexFmtCtx;
-        let vertex_format_string: String = data
-            .expect_chunk(ids::SUBMESH_VERTEX_FORMAT)
-            .context(VertexFmtCtx)?
-            .data()
-            .context(VertexFmtCtx)?
-            .convert()
-            .context(VertexFmtCtx)?;
-        let vertex_format = vertex_format_string.parse().context(VertexFmtCtx)?;
-
-        let mut submesh = Submesh {
-            shader,
-            vertex_format_string,
-            vertex_format,
-            primitives: Vec::new(),
-            bone_mappings: Vec::new(),
-            vertex_data: SubmeshVertexData::with_capacity(num_vertices),
-        };
-
-        loop {
-            let chunk = data.try_expect_chunk([
-                ids::SUBMESH_INDEX_BUF,
-                ids::SUBMESH_ANIM_MAP,
-                ids::SUBMESH_VERTEX_BUF_V1,
-                ids::SUBMESH_VERTEX_BUF_V2,
-                ids::SUBMESH_COLLISION,
-            ])?;
-            let chunk = match chunk {
-                Some(chunk) => chunk,
-                None => break,
-            };
-            match chunk.id() {
-                ids::SUBMESH_INDEX_BUF => {
-                    submesh
-                        .parse_index_buf(chunk.content(), num_primitives)
-                        .context("parsing the submesh index buffer (chunk 00010004)")?;
-                }
-                ids::SUBMESH_ANIM_MAP => {
-                    submesh
-                        .parse_bone_mapping(chunk.content())
-                        .context("parsing the submesh animation mapping (chunk 00010006)")?;
-                }
-                ids::SUBMESH_VERTEX_BUF_V1 => {
-                    submesher
-                        .vertex_data
-                        .parse_v1(chunk.content(), num_vertices)
-                        .context("parsing the submesh v1 vertex buffer (chunk 00010005)")?;
-                }
-                ids::SUBMESH_VERTEX_BUF_V2 => {
-                    submesh
-                        .vertex_data
-                        .parse_v2(chunk.content(), num_vertices)
-                        .context("parsing the submesh v1 vertex buffer (chunk 00010007)")?;
-                }
-                ids::SUBMESH_COLLISION => {}
-                _ => unreachable!(),
-            }
-        }
-
-        data.expect_empty()?;
-
-        if submesh.primitives.is_empty() {
-            Err(FormatError::MissingPrimitives)?;
-        }
-        if submesh.vertex_data.positions.is_empty() {
-            Err(FormatError::MissingVertices)?;
-        }
-        for prim in &submesh.primitives {
-            for &idx in prim {
-                if idx as usize >= submesh.vertex_data.positions.len() {
-                    Err(FormatError::PrimitiveIndexOutOfRange {
-                        idx,
-                        len: submesh.vertex_data.positions.len(),
-                    })?;
-                }
-            }
-        }
-        if !submesh.bone_mappings.is_empty() {
-            let bone_index_count = submesh.bone_mappings.len().min(u16::MAX as usize) as u16;
-            for (bidx, &bwt) in submesh
-                .vertex_data
-                .bone_indices
-                .iter_mut()
-                .zip(submesh.vertex_data.bone_weights.iter())
-            {
-                *bidx = squash_bone_indices(*bidx, bwt, bone_index_count)?;
-            }
-        }
-
-        Ok(submesh)
-    }
-
-    fn parse_index_buf(&mut self, data: ChunkContent, expected: usize) -> anyhow::Result<()> {
-        if !self.primitives.is_empty() {
-            Err(FormatError::DuplicateChunk {
-                id: ids::SUBMESH_INDEX_BUF,
-            })?;
-        }
-        self.primitives = data.data()?.convert()?;
-
-        if self.primitives.len() != expected {
-            Err(FormatError::WrongContentCount {
-                expected,
-                actual: self.primitives.len(),
-            })?;
-        }
-        Ok(())
-    }
-
-    fn parse_bone_mapping(&mut self, data: ChunkContent) -> anyhow::Result<()> {
-        if !self.bone_mappings.is_empty() {
-            Err(FormatError::DuplicateChunk {
-                id: ids::SUBMESH_ANIM_MAP,
-            })?;
-        }
-        let U32UsizeVec(value) = data.data()?.convert()?;
-        self.bone_mappings = value;
-        Ok(())
-    }
-}
-
 /// Contains data for each vertex in the submesh.
 #[derive(Debug, Default)]
 pub struct SubmeshVertexData {
@@ -608,163 +502,106 @@ impl SubmeshVertexData {
         num_verts: usize,
         vertex_format: VertexFormat,
     ) -> Result<Self, ChunkError> {
-        let res = Self::with_capacity(num_verts, vertex_format);
-        todo!()
+        let mut res = Self::with_capacity(num_verts, vertex_format);
+        for idx in 0..num_verts {
+            cursor.take_with_ctx(DecodingVertex(idx), |cursor| {
+                res.push_vertex(Vertex::take_from::<V2>(cursor)?, vertex_format);
+                Ok(())
+            })?;
+        }
+        Ok(res)
+    }
+
+    /// Push a vertex to the vertex buffer, only copying fields indicated by the vertex format.
+    fn push_vertex(&mut self, vertex: Vertex, format: VertexFormat) {
+        trait PushIf<T> {
+            fn push_if(&mut self, cond: bool, val: T);
+        }
+        impl<T> PushIf<T> for Vec<T> {
+            fn push_if(&mut self, cond: bool, val: T) {
+                if cond {
+                    self.push(val)
+                }
+            }
+        }
+        self.positions.push_if(format.contains(VertexFormat::Positions), vertex.position);
+        self.normals.push_if(format.contains(VertexFormat::Normals), vertex.normal);
+        for (uv, coords) in vertex.tex_coords.into_iter().zip(&mut self.tex_coords) {
+            coords.push_if(format.contains(VertexFormat::TexCoords), uv);
+        }
+        self.tangents.push_if(format.contains(VertexFormat::TangentBinormals), vertex.tangent);
+        self.binormals.push_if(format.contains(VertexFormat::TangentBinormals), vertex.binormal);
+        self.colors.push_if(format.contains(VertexFormat::Colors), vertex.color);
+        self.bone_indices.push_if(format.contains(VertexFormat::Bones), vertex.bone_indices);
+        self.bone_weights.push_if(format.contains(VertexFormat::Bones), vertex.bone_weights);
     }
 }
 
 struct Vertex {
-    positions: [f32; 3],
-    normals: [f32; 3],
+    position: [f32; 3],
+    normal: [f32; 3],
     tex_coords: [[f32; 2]; 4],
-    tangents: [f32; 3],
-    binormals: [f32; 3],
-    colors: [f32; 4],
+    tangent: [f32; 3],
+    binormal: [f32; 3],
+    color: [f32; 4],
     // Indexes into the bone_mappings array.
     bone_indices: [u16; 4],
     bone_weights: [f32; 4],
 }
 
-//    /// Parse v1 vertex data into self, errors if self already contains vertex data or the amount of
-//    /// data read doesn't match what is expected.
-//    fn parse_v1(&mut self, data: ChunkContent, expected: usize) -> anyhow::Result<()> {
-//        type VertexV1 = (
-//            // Position
-//            [f32; 3],
-//            // Normal
-//            [f32; 3],
-//            // Tex coords
-//            [[f32; 2]; 4],
-//            // Tangent
-//            [f32; 3],
-//            // Binormal
-//            [f32; 3],
-//            // Color
-//            [f32; 4],
-//            // Bone indices
-//            [u32; 4],
-//            // Bone weights
-//            [f32; 4],
-//        );
-//
-//        if !self.positions.is_empty() {
-//            Err(FormatError::DuplicateChunk {
-//                id: ids::SUBMESH_VERTEX_BUF_V1,
-//            })?;
-//        }
-//
-//        let mut vert_data = data.data()?.as_data();
-//        while !vert_data.is_empty() {
-//            let (pos, norm, [t0, t1, t2, t3], tan, binorm, col, bidx, bwt): VertexV1 =
-//                vert_data.take()?;
-//            let bidx = squash_bone_indices(bidx, bwt, u16::MAX)?;
-//            self.positions.push(pos);
-//            self.normals.push(norm);
-//            self.tex_coords[0].push(t0);
-//            self.tex_coords[1].push(t1);
-//            self.tex_coords[2].push(t2);
-//            self.tex_coords[3].push(t3);
-//            self.tangents.push(tan);
-//            self.binormals.push(binorm);
-//            self.colors.push(col);
-//            self.bone_indices.push(bidx);
-//            self.bone_weights.push(bwt);
-//        }
-//
-//        if self.positions.len() != expected {
-//            Err(FormatError::WrongContentCount {
-//                expected,
-//                actual: self.positions.len(),
-//            })?;
-//        }
-//        Ok(())
-//    }
-//
-//    /// Parse v2 vertex data into self, errors if self already contains vertex data or the amount of
-//    /// data read doesn't match what is expected.
-//    fn parse_v2(&mut self, data: ChunkContent, expected: usize) -> anyhow::Result<()> {
-//        type VertexV2 = (
-//            // Position
-//            [f32; 3],
-//            // Normal
-//            [f32; 3],
-//            // Tex coords
-//            [[f32; 2]; 4],
-//            // Tangent
-//            [f32; 3],
-//            // Binormal
-//            [f32; 3],
-//            // Color
-//            [f32; 4],
-//            // Unused.
-//            [f32; 4],
-//            // Bone indices
-//            [u32; 4],
-//            // Bone weights
-//            [f32; 4],
-//        );
-//
-//        if !self.positions.is_empty() {
-//            Err(FormatError::DuplicateChunk {
-//                id: ids::SUBMESH_VERTEX_BUF_V2,
-//            })?;
-//        }
-//
-//        let mut vert_data = data.data()?.as_data();
-//        while !vert_data.is_empty() {
-//            let (pos, norm, [t0, t1, t2, t3], tan, binorm, col, _unused, bidx, bwt): VertexV2 =
-//                vert_data.take()?;
-//            let bidx = squash_bone_indices(bidx, bwt, u16::MAX)?;
-//            self.positions.push(pos);
-//            self.normals.push(norm);
-//            self.tex_coords[0].push(t0);
-//            self.tex_coords[1].push(t1);
-//            self.tex_coords[2].push(t2);
-//            self.tex_coords[3].push(t3);
-//            self.tangents.push(tan);
-//            self.binormals.push(binorm);
-//            self.colors.push(col);
-//            self.bone_indices.push(bidx);
-//            self.bone_weights.push(bwt);
-//        }
-//
-//        if self.positions.len() != expected {
-//            Err(FormatError::WrongContentCount {
-//                expected,
-//                actual: self.positions.len(),
-//            })?;
-//        }
-//        Ok(())
-//    }
-//}
-
-/// Squash an array of u32 values down to u16. Uses bone weights to decide whether to treat
-/// out-of-bounds indexes as an error, as some models have invalid indices in zero-weight bones.
-fn squash_bone_indices(
-    [i1, i2, i3, i4]: [impl Into<u32>; 4],
-    [w1, w2, w3, w4]: [f32; 4],
-    index_count: u16,
-) -> anyhow::Result<[u16; 4]> {
-    Ok([
-        squash_bone_idx(i1, w1, index_count)?,
-        squash_bone_idx(i2, w2, index_count)?,
-        squash_bone_idx(i3, w3, index_count)?,
-        squash_bone_idx(i4, w4, index_count)?,
-    ])
+impl Vertex {
+    /// Take a single vertex from the input data.
+    fn take_from<const V2: bool>(cursor: &mut Cursor<'_>) -> Result<Self, ChunkError> {
+        let position = cursor.take_ctx(decoding_field("position"))?;
+        let normal = cursor.take_ctx(decoding_field("normal"))?;
+        let tex_coords = cursor.take_ctx(decoding_field("tex_coords"))?;
+        let tangent = cursor.take_ctx(decoding_field("tangent"))?;
+        let binormal = cursor.take_ctx(decoding_field("binormal"))?;
+        let color = cursor.take_ctx(decoding_field("color"))?;
+        if V2 {
+            cursor.skip_ctx(
+                "while skipping unused float4 field in v2 vertex",
+                std::mem::size_of::<[f32; 4]>(),
+            )?;
+        }
+        let bone_indices = cursor.take_ctx(decoding_field("bone_indices"))?;
+        let bone_weights = cursor.take_ctx(decoding_field("bone_weights"))?;
+        Ok(Self {
+            position,
+            normal,
+            tex_coords,
+            tangent,
+            binormal,
+            color,
+            bone_indices,
+            bone_weights,
+        })
+    }
 }
 
-fn squash_bone_idx(idx: impl Into<u32>, weight: f32, index_count: u16) -> anyhow::Result<u16> {
-    let idx = idx.into();
-    if idx >= index_count as u32 {
-        // Some models have index 3 set to a large number for unknown reason.
-        if weight == 0.0 {
-            Ok(0)
-        } else {
-            Err(FormatError::BoneNotMapped { idx }.into())
-        }
-    } else {
-        Ok(idx as u16)
-    }
+/// Bone indices in the vertex buffers point to the bone mapping table, which points to the
+/// skeleton. We check here that the mapped indices are in range for the number of mapped bones in
+/// that middle table.
+fn validate_bone_indices(
+    bone_indices: &[[u16; 4]],
+    num_mapped_bones: usize,
+) -> Result<(), ChunkError> {
+    with_unanchored_context("while validating per-vertex bone indices", || {
+        for_each_unanchored_ctx(bone_indices, ValidatingVertexBoneIdx, |bone_indices| {
+            for (idx, &bone_idx) in bone_indices.iter().enumerate() {
+                if bone_idx as usize >= num_mapped_bones {
+                    return Err(ChunkError::new_unanchored(
+                        ChunkErrorKind::InvalidValue,
+                        format!(
+                            "bone index {idx} refers to mapped bone {bone_idx}, but only \
+                            {num_mapped_bones} are mapped"
+                        ),
+                    ));
+                }
+            }
+            Ok(())
+        })
+    })
 }
 
 /// Submesh shader configuration.

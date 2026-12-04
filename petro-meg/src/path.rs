@@ -319,9 +319,7 @@ impl MegPath {
     /// name before the *last* `.`
     pub fn file_prefix(&self) -> Option<&AinStr> {
         // Copied from std::path::Path::file_prefix.
-        self.file_name()
-            .map(stdutil::split_file_at_dot)
-            .and_then(|(before, _after)| Some(before))
+        self.file_name().map(stdutil::split_file_at_dot).and_then(|(before, _after)| Some(before))
     }
 
     /// Creates an owned [`MegPathBuf`] like `self` but with the given extension.
@@ -343,10 +341,7 @@ impl MegPath {
     ///     meg_path!("foo.txt"),
     /// );
     /// ```
-    pub fn with_extension(
-        &self,
-        extension: impl CoerceMegStr,
-    ) -> Result<MegPathBuf, MegPathError> {
+    pub fn with_extension(&self, extension: impl CoerceMegStr) -> Result<MegPathBuf, MegPathError> {
         let mut buf = self.to_owned();
         buf.set_extension(extension)?;
         Ok(buf)
@@ -1086,10 +1081,7 @@ mod tests {
             ain!("has/some.ext"),
         ];
         for case in CASES {
-            assert!(
-                validate_path(case).is_ok(),
-                "{case:?} unexpectedly fails validation"
-            );
+            assert!(validate_path(case).is_ok(), "{case:?} unexpectedly fails validation");
         }
     }
 
@@ -1130,10 +1122,7 @@ mod tests {
         assert_eq!(p.set_extension("ext"), Ok(true));
         assert_eq!(p.as_meg_path(), meg_path!("dir\\subdir\\sample_file.ext"));
         assert_eq!(p.set_extension(ain!("other")), Ok(true));
-        assert_eq!(
-            p.as_meg_path(),
-            meg_path!("dir\\subdir\\sample_file.other")
-        );
+        assert_eq!(p.as_meg_path(), meg_path!("dir\\subdir\\sample_file.other"));
         assert_eq!(p.set_extension(ain!('c')), Ok(true));
         assert_eq!(p.as_meg_path(), meg_path!("dir\\subdir\\sample_file.c"));
         assert_eq!(p.set_extension(""), Ok(true));
@@ -1154,19 +1143,13 @@ mod tests {
 
         // Removing extension when stem ends in '.' or ' ' must fail and preserve original path.
         let mut double_dot = meg_path!("dir/foo..txt").to_owned();
-        assert_eq!(
-            double_dot.set_extension(""),
-            Err(MegPathError::InvalidComponent)
-        );
+        assert_eq!(double_dot.set_extension(""), Err(MegPathError::InvalidComponent));
         assert_eq!(double_dot.as_meg_path(), meg_path!("dir/foo..txt"));
         assert_eq!(double_dot.set_extension("ext"), Ok(true));
         assert_eq!(double_dot.as_meg_path(), meg_path!("dir/foo..ext"));
 
         let mut space_before_dot = meg_path!("dir/foo .txt").to_owned();
-        assert_eq!(
-            space_before_dot.set_extension(""),
-            Err(MegPathError::InvalidComponent)
-        );
+        assert_eq!(space_before_dot.set_extension(""), Err(MegPathError::InvalidComponent));
         assert_eq!(space_before_dot.as_meg_path(), meg_path!("dir/foo .txt"));
 
         // Invalid extension errors leave path unmodified.
@@ -1183,10 +1166,7 @@ mod tests {
 
     #[test]
     fn test_with_extension() {
-        assert_eq!(
-            MegPath::EMPTY.with_extension("ext"),
-            Ok(MegPathBuf::new())
-        );
+        assert_eq!(MegPath::EMPTY.with_extension("ext"), Ok(MegPathBuf::new()));
         assert_eq!(
             meg_path!("dir/sample_file").with_extension("ext"),
             Ok(meg_path!("dir/sample_file.ext").to_owned())
@@ -1231,10 +1211,7 @@ mod tests {
 
     #[test]
     fn test_with_added_extension() {
-        assert_eq!(
-            MegPath::EMPTY.with_added_extension("ext"),
-            Ok(MegPathBuf::new())
-        );
+        assert_eq!(MegPath::EMPTY.with_added_extension("ext"), Ok(MegPathBuf::new()));
         assert_eq!(
             meg_path!("foo").with_added_extension(ain!("ext")),
             Ok(meg_path!("foo.ext").to_owned())

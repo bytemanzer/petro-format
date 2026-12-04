@@ -19,13 +19,9 @@ impl Connections {
         #[derive(Error, Debug, Copy, Clone)]
         #[error("parsing the connection counts (chunk 00000601)")]
         struct ConnCountCtx;
-        let chunk = chunks
-            .expect_chunk(ids::CONNECTION_COUNT)
-            .context(ConnCountCtx)?;
-        let ConnectionCount {
-            object_count,
-            proxy_count,
-        } = ConnectionCount::parse(chunk.content()).context(ConnCountCtx)?;
+        let chunk = chunks.expect_chunk(ids::CONNECTION_COUNT).context(ConnCountCtx)?;
+        let ConnectionCount { object_count, proxy_count } =
+            ConnectionCount::parse(chunk.content()).context(ConnCountCtx)?;
 
         #[derive(Error, Debug, Copy, Clone)]
         #[error("parsing object connection {object_idx} / {object_count}")]
@@ -35,10 +31,7 @@ impl Connections {
         }
         let mut objects = Vec::with_capacity(object_count);
         for object_idx in 0..object_count {
-            let ctx = ObjectCtx {
-                object_count,
-                object_idx,
-            };
+            let ctx = ObjectCtx { object_count, object_idx };
             let chunk = chunks.expect_chunk(ids::CONNECTION_OBJECT).context(ctx)?;
             let object = ObjectConnection::parse(chunk.content()).context(ctx)?;
             objects.push(object)
@@ -53,10 +46,7 @@ impl Connections {
 
         let mut proxies = Vec::with_capacity(proxy_count);
         for proxy_idx in 0..proxy_count {
-            let ctx = ProxyCtx {
-                proxy_count,
-                proxy_idx,
-            };
+            let ctx = ProxyCtx { proxy_count, proxy_idx };
             let chunk = chunks.expect_chunk(ids::CONNECTION_PROXY).context(ctx)?;
             let proxy = ProxyConnection::parse(chunk.content()).context(ctx)?;
             proxies.push(proxy);
@@ -96,10 +86,7 @@ impl ConnectionCount {
             .context(ProxyCountCtx)?
             .convert()
             .context(ProxyCountCtx)?;
-        Ok(Self {
-            object_count,
-            proxy_count,
-        })
+        Ok(Self { object_count, proxy_count })
     }
 }
 

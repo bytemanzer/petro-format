@@ -217,20 +217,12 @@ mod glam {
 
     impl<'b> FromCursor<'b> for TransformMat {
         fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-            cursor.take_with_ctx(
-                "while decoding 3 packed rows of a transform matrix",
-                |cursor| {
-                    let row0 = cursor.take_ctx("decoding row 0")?;
-                    let row1 = cursor.take_ctx("decoding row 0")?;
-                    let row2 = cursor.take_ctx("decoding row 0")?;
-                    Ok(TransformMat(Mat4::from_rows(
-                        row0,
-                        row1,
-                        row2,
-                        Vec4::new(0.0, 0.0, 0.0, 1.0),
-                    )))
-                },
-            )
+            cursor.take_with_ctx("while decoding 3 packed rows of a transform matrix", |cursor| {
+                let row0 = cursor.take_ctx("decoding row 0")?;
+                let row1 = cursor.take_ctx("decoding row 0")?;
+                let row2 = cursor.take_ctx("decoding row 0")?;
+                Ok(TransformMat(Mat4::from_rows(row0, row1, row2, Vec4::new(0.0, 0.0, 0.0, 1.0))))
+            })
         }
     }
 }

@@ -79,14 +79,7 @@ impl WriteVersion for AnyVersionSettings {
         if self.version != MegVersion::V3 && self.v3settngs.encryption().is_some() {
             warn!("Encryption key was set, but version was not V3, so encryption is being ignored");
         }
-        delegate!(
-            self,
-            write_header,
-            writer,
-            num_files,
-            data_offset,
-            names_len
-        )
+        delegate!(self, write_header, writer, num_files, data_offset, names_len)
     }
 
     fn write_names<'p, W, I>(&self, writer: &mut W, names: I) -> io::Result<()>

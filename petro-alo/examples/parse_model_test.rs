@@ -48,13 +48,7 @@ fn main() -> anyhow::Result<()> {
         let alo =
             AloFile::parse(&content).with_context(|| format!("parsing file {}", file.display()))?;
         println!("{}:", file.display());
-        show_model(
-            &alo,
-            &mut formats,
-            &mut shaders,
-            &mut params,
-            Indent::new(4),
-        );
+        show_model(&alo, &mut formats, &mut shaders, &mut params, Indent::new(4));
     }
     println!("All discovered vertex formats:");
     for (format, fields) in formats {
@@ -84,14 +78,7 @@ fn show_model(
     println!("{indent}Skeleton:");
     show_bones(&model.skeleton.bones, None, indent.bump());
     println!("{indent}Meshes:");
-    show_meshes(
-        &model.meshes,
-        &model.skeleton.bones,
-        formats,
-        shaders,
-        params,
-        indent.bump(),
-    );
+    show_meshes(&model.meshes, &model.skeleton.bones, formats, shaders, params, indent.bump());
 }
 
 fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
@@ -138,10 +125,7 @@ fn show_meshes(
         println!(" [{}]", bones[mesh.parent_bone].name);
         let indent = indent.bump();
         for (idx, submesh) in mesh.submeshes.iter().enumerate() {
-            println!(
-                "{indent}Submesh {idx: >2}: vertfmt={:?}",
-                submesh.vertex_format
-            );
+            println!("{indent}Submesh {idx: >2}: vertfmt={:?}", submesh.vertex_format);
             show_shader_params(&submesh.shader, shaders, params, indent.bump());
             formats
                 .entry(submesh.vertex_format_string.clone())
@@ -201,21 +185,13 @@ fn find_used_vertex_values(submesh: &Submesh) -> VertexFields {
     if vertex_data.binormals.iter().any(|&t| t != [0.0, 0.0, 0.0]) {
         fields |= VertexFields::BIN;
     }
-    if vertex_data
-        .colors
-        .iter()
-        .any(|&t| t != [0.0, 0.0, 0.0, 0.0])
-    {
+    if vertex_data.colors.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
         fields |= VertexFields::COL;
     }
     if vertex_data.bone_indices.iter().any(|&t| t != [0, 0, 0, 0]) {
         fields |= VertexFields::BIDX;
     }
-    if vertex_data
-        .bone_weights
-        .iter()
-        .any(|&t| t != [0.0, 0.0, 0.0, 0.0])
-    {
+    if vertex_data.bone_weights.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
         fields |= VertexFields::BWT;
     }
     if !submesh.bone_mappings.is_empty() {
@@ -235,9 +211,7 @@ impl Indent {
     }
 
     fn bump(&self) -> Indent {
-        Indent {
-            depth: self.depth + 4,
-        }
+        Indent { depth: self.depth + 4 }
     }
 }
 

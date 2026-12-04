@@ -82,16 +82,9 @@ impl<'b> Cursor<'b> {
     /// error will be produced and the cursor will not be modified.
     pub fn take_n(&mut self, n: usize) -> Result<Cursor<'b>, WrongLen> {
         match self.view.split_at_checked(n) {
-            None => Err(WrongLen {
-                pos: self.pos,
-                want: n,
-                got: self.len(),
-            }),
+            None => Err(WrongLen { pos: self.pos, want: n, got: self.len() }),
             Some((child_view, rest)) => {
-                let child = Cursor {
-                    view: child_view,
-                    pos: self.pos,
-                };
+                let child = Cursor { view: child_view, pos: self.pos };
                 self.view = rest;
                 self.pos += n;
                 Ok(child)
@@ -105,11 +98,7 @@ impl<'b> Cursor<'b> {
     /// and the cursor will not be modified.
     pub fn take_array<const N: usize>(&mut self) -> Result<&'b [u8; N], WrongLen> {
         match self.view.split_first_chunk::<N>() {
-            None => Err(WrongLen {
-                pos: self.pos,
-                want: N,
-                got: self.len(),
-            }),
+            None => Err(WrongLen { pos: self.pos, want: N, got: self.len() }),
             Some((arr, rest)) => {
                 self.view = rest;
                 self.pos += N;
@@ -265,21 +254,14 @@ impl WrongLen {
     /// Create a [`ChunkError`] with kind [`ChunkErrorKind::WrongDataLength`] and the current
     /// cursor position from this error.
     pub fn wrong_len_for<T: DescribeType>(self) -> ChunkError {
-        ChunkError::new(
-            ChunkErrorKind::WrongDataLength,
-            wrong_len_for::<T>(self),
-            self.pos,
-        )
+        ChunkError::new(ChunkErrorKind::WrongDataLength, wrong_len_for::<T>(self), self.pos)
     }
 
     /// Convert a WrontLen error into a ChunkError reporting not enough padding.
     pub fn to_padding_error(self) -> ChunkError {
         ChunkError::new(
             ChunkErrorKind::WrongDataLength,
-            NotEnoughPadding {
-                want: self.want,
-                got: self.got,
-            },
+            NotEnoughPadding { want: self.want, got: self.got },
             self.pos,
         )
     }

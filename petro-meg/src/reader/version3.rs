@@ -46,10 +46,7 @@ impl ReadStateV3 {
         let flags = reader.read_u32::<LE>()?;
         let id = reader.read_u32::<LE>()?;
         if (flags != u32::MAX && flags != 0x8FFF_FFFF) || id != ID2 {
-            return Err(MegReadError::InvalidFileId {
-                id1: flags,
-                id2: id,
-            });
+            return Err(MegReadError::InvalidFileId { id1: flags, id2: id });
         }
         let encrypted = flags == 0x8FFF_FFFF;
         if encrypted && options.key.is_none() {

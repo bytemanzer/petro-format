@@ -8,8 +8,7 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, typed_chunk};
 use petro_chunked::error::{
-    ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx, with_context,
-    with_unanchored_context,
+    ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx, with_unanchored_context,
 };
 use petro_chunked::one_of;
 
@@ -24,7 +23,7 @@ use crate::object::light::Light;
 use crate::object::mesh::Mesh;
 use crate::skeleton::Skeleton;
 
-pub mod animations;
+// pub mod animations;
 mod connections;
 mod context;
 mod ids;
@@ -67,25 +66,30 @@ impl<'b> FromCursor<'b> for AloFile {
             let chunk: Chunk = cursor.take()?;
             match chunk.id() {
                 ids::SKELETON => chunk.collect_chunks(&mut skeleton)?,
-                ids::MESH => with_context(decoding_mesh(objects.len()), chunk.pos(), || {
+                ids::MESH => chunk.with_ctx(decoding_mesh(objects.len()), |chunk| {
                     let mesh = chunk.decode_chunks()?;
                     validate_submesh_bone_mappings(&mesh, skeleton.as_ref())?;
                     objects.push(Object::Mesh(mesh));
                     Ok(())
                 })?,
-                ids::LIGHT => with_context(decoding_light(objects.len()), chunk.pos(), || {
+                ids::LIGHT => chunk.with_ctx(decoding_light(objects.len()), |chunk| {
                     let light = chunk.decode_chunks()?;
                     objects.push(Object::Light(light));
                     Ok(())
                 })?,
-                ids::CONNECTION => {
-                    chunk.collect_chunks(&mut connections)?;
-                    validate_and_apply_connections(
-                        connections.as_ref().unwrap(),
-                        skeleton.as_mut(),
-                        &mut objects,
-                    )?;
-                }
+                ids::CONNECTION => chunk.collect_chunks_with_name(
+                    typed_chunk::<Connections>(ids::CONNECTION),
+                    &mut connections,
+                    |cursor| {
+                        let connections = cursor.take()?;
+                        validate_and_apply_connections(
+                            connections,
+                            skeleton.as_mut(),
+                            &mut objects,
+                        )?;
+                        Ok(connections)
+                    },
+                )?,
                 _ => {
                     return Err(chunk.expected(one_of![
                         typed_chunk::<Skeleton>(ids::SKELETON),
