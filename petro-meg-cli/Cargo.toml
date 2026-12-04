@@ -1,0 +1,19 @@
+[package]
+name = "petro-meg-cli"
+version = "0.1.0"
+rust-version = "1.92"
+edition = "2024"
+description = "Reader CLI for Petroglyph MEGA file format."
+license.workspace = true
+readme = "README.md"
+keywords = ["gamedev", "petroglyph", "mega+file"]
+categories.workspace = true
+repository = "https://github.com/zstewar1/petro-format"
+
+[dependencies]
+clap.workspace = true
+globset.workspace = true
+petro-meg.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+tracing-subscriber.workspace = true
