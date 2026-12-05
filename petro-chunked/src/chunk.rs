@@ -64,12 +64,15 @@ impl<'b> Chunk<'b> {
     /// #    0x34, 0x12, 0x00, 0x00,
     /// #    0x04, 0x00, 0x00, 0x00,
     /// #    0x94, 0x26, 0x00, 0x00,
-    /// # ]);
-    /// match chunk.id() {
-    ///     0x0001 => chunk.decode_data::<u32>(),
-    ///     0x0002 => chunk.deocde_data::<String>(),
+    /// # ]).unwrap();
+    /// let mut count: Option<u32> = None;
+    /// let mut name: Option<String> = None;
+    /// let res = match chunk.id() {
+    ///     0x0001 => chunk.collect_data(&mut count),
+    ///     0x0002 => chunk.collect_data(&mut name),
     ///     _ => Err(chunk.expected("chunk 0x0001 or 0x0002")),
-    /// }
+    /// };
+    /// # assert!(res.is_err());
     /// ```
     pub fn expected<M: Message>(self, expected: M) -> ChunkError {
         ChunkError::new(

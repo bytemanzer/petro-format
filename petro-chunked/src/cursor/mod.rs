@@ -28,7 +28,7 @@ impl<'b> Cursor<'b> {
         Self { view: file, pos: 0 }
     }
 
-    ///
+    /// Returns `true` if there are no bytes left in the current view.
     pub fn is_empty(&self) -> bool {
         self.view.is_empty()
     }
@@ -152,7 +152,8 @@ impl<'b> Cursor<'b> {
     }
 
     /// Check that this cursor is empty. If not, produces a [`ChunkError`] with kind
-    /// [`ChunkErrorKind::WrongDataLength`] using mesage [`UnusedBytesIn`] filled with the provided
+    /// [`ChunkErrorKind::WrongDataLength`] using message
+    /// [`UnusedBytesIn`][crate::error::message::UnusedBytesIn] filled with the provided
     /// `container`.
     pub fn reject_unused(&self, container: impl Message) -> Result<(), ChunkError> {
         if self.is_empty() {
@@ -272,12 +273,12 @@ mod private {
     pub trait Sealed {}
 }
 
-/// Context trait for turning [`CursorPos`] into a [`ChunkError`].
+/// Context trait for turning [`WrongLen`] into a [`ChunkError`].
 pub trait CursorPosContext: private::Sealed {
     type Output;
 
     /// Create a [`ChunkError`] with kind [`ChunkErrorKind::WrongDataLength`] and the current
-    /// `CursorPos` from the source error.
+    /// cursor offset from the source [`WrongLen`] error.
     ///
     /// The error will get message `"cannot decode {typename}, want {want} bytes but got {got}
     /// bytes"`.

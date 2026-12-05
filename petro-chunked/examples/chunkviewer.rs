@@ -53,13 +53,16 @@ fn print_data_or_mini(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkEr
         Ok(mini_chunks) => {
             for chunk in mini_chunks {
                 println!("{indent}Mini-Chunk ID 0x{:0>2x} at offset {}", chunk.id(), chunk.pos());
-                chunk.decode_with(|cursor| Ok(print_data(cursor.take_all(), indent.bump())))?;
+                chunk.decode_with(|cursor| {
+                    print_data(cursor.take_all(), indent.bump());
+                    Ok(())
+                })?;
             }
-            Ok(())
         }
         // If the whole chunk isn't valid mini-chunks, print it as raw data instead.
-        Err(_) => Ok(print_data(cursor.take_all(), indent)),
+        Err(_) => print_data(cursor.take_all(), indent),
     }
+    Ok(())
 }
 
 fn print_data(data: &[u8], indent: Indent) {
@@ -94,7 +97,7 @@ impl Indent {
 
 impl fmt::Display for Indent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const SPACE: &'static str = "                    ";
+        const SPACE: &str = "                    ";
         for idx in (0..self.depth).step_by(SPACE.len()) {
             let n = (self.depth - idx).min(SPACE.len());
             f.write_str(&SPACE[..n])?;

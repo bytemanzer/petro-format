@@ -17,11 +17,13 @@ pub trait DescribeType {
 }
 
 /// Trait for a type which is self-describing. A type which implements `FormatDescription`
-/// implements [`TypeDescription`] using [`Description<Self>`] as it's description.
+/// implements [`DescribeType`] using [`Describe<Self>`] as its description.
 ///
 /// Typical usage:
 ///
 /// ```
+/// # use std::fmt;
+/// # use petro_chunked::error::message::FormatDescription;
 /// struct Foo;
 ///
 /// impl FormatDescription for Foo {
@@ -33,7 +35,7 @@ pub trait DescribeType {
 pub trait FormatDescription {
     /// Formats a readable description of the type.
     ///
-    /// This should be the short form of the type name, unliess the alternate flag is specified,
+    /// This should be the short form of the type name, unless the alternate flag is specified,
     /// then it may be a singular prose description.
     fn fmt(f: &mut Formatter) -> Result;
 }
@@ -46,7 +48,7 @@ impl<T: FormatDescription + 'static> DescribeType for T {
     }
 }
 
-/// Implements [`fmt::Display`] via [`FormatDescription::format_description`].
+/// Implements [`fmt::Display`] via [`FormatDescription::fmt`].
 pub struct Describe<T>(PhantomData<fn() -> T>);
 
 impl<T: FormatDescription> fmt::Debug for Describe<T> {

@@ -585,67 +585,91 @@ tuple_takeable!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
 tuple_takeable!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 tuple_takeable!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11, M 12);
 
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
-//
-//     #[test]
-//     fn take_bytes_test() {
-//         let mut data: &[u8] = b"Hello World";
-//         assert!(matches!(data.take_bytes(5), Ok(b"Hello")));
-//         assert_eq!(data, b" World");
-//         assert!(matches!(
-//             data.take_bytes(7),
-//             Err(ChunkError::NotEnoughData {
-//                 requested: 7,
-//                 available: 6
-//             })
-//         ));
-//         assert_eq!(data, b" World");
-//     }
-//
-//     #[test]
-//     fn int_take_test() {
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc];
-//         assert_eq!(data.take::<u8>().unwrap(), 0x12);
-//         assert_eq!(data.take::<i8>().unwrap(), 0x34);
-//         assert_eq!(data.take::<u16>().unwrap(), 0x7856);
-//         assert_eq!(data.take::<i16>().unwrap(), -0x4366);
-//         assert_eq!(data, b"");
-//
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
-//         assert_eq!(data.take::<u32>().unwrap(), 0x78563412);
-//         assert_eq!(data.take::<i32>().unwrap(), -0x0f214366);
-//         assert_eq!(data, b"");
-//
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
-//         assert_eq!(data.take::<u64>().unwrap(), 0xf0debc9a78563412);
-//         assert_eq!(data, b"");
-//
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
-//         assert_eq!(data.take::<i64>().unwrap(), -0x0f21436587a9cbee);
-//         assert_eq!(data, b"");
-//     }
-//
-//     #[test]
-//     fn tuple_take_test() {
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc];
-//         let res: (u8, u16, i16, i8) = data.take().unwrap();
-//         assert_eq!(res, (0x12, 0x5634, -0x6588, -0x44));
-//     }
-//
-//     #[test]
-//     fn array_take_test() {
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
-//         let res: [u32; 2] = data.take().unwrap();
-//         assert_eq!(res, [0x78563412, 0xf0debc9a]);
-//     }
-//
-//     #[test]
-//     fn vec_take_test() {
-//         let mut data: &[u8] = &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
-//         let res: Vec<u16> = data.take().unwrap();
-//         assert_eq!(res, [0x3412, 0x7856, 0xbc9a, 0xf0de]);
-//     }
-// }
-//
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn take_bytes_test() {
+        let mut cursor = Cursor::full_file(b"Hello World");
+        let child = cursor.take_n(5).unwrap();
+        assert_eq!(child.view(), b"Hello");
+        assert_eq!(cursor.view(), b" World");
+        assert_eq!(cursor.pos(), 5);
+
+        let Err(err) = cursor.take_n(7) else {
+            panic!("expected WrongLen");
+        };
+        assert_eq!((err.pos, err.want, err.got), (5, 7, 6));
+        assert_eq!(cursor.view(), b" World");
+        assert_eq!(cursor.pos(), 5);
+    }
+
+    #[test]
+    fn int_take_test() {
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc]);
+        assert_eq!(cursor.take::<u8>().unwrap(), 0x12);
+        assert_eq!(cursor.take::<i8>().unwrap(), 0x34);
+        assert_eq!(cursor.take::<u16>().unwrap(), 0x7856);
+        assert_eq!(cursor.take::<i16>().unwrap(), -0x4366);
+        assert!(cursor.is_empty());
+
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0]);
+        assert_eq!(cursor.take::<u32>().unwrap(), 0x78563412);
+        assert_eq!(cursor.take::<i32>().unwrap(), -0x0f214366);
+        assert!(cursor.is_empty());
+
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0]);
+        assert_eq!(cursor.take::<u64>().unwrap(), 0xf0debc9a78563412);
+        assert!(cursor.is_empty());
+
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0]);
+        assert_eq!(cursor.take::<i64>().unwrap(), -0x0f21436587a9cbee);
+        assert!(cursor.is_empty());
+    }
+
+    #[test]
+    fn tuple_take_test() {
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc]);
+        let res: (u8, u16, i16, i8) = cursor.take().unwrap();
+        assert_eq!(res, (0x12, 0x5634, -0x6588, -0x44));
+        assert!(cursor.is_empty());
+    }
+
+    #[test]
+    fn array_take_test() {
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0]);
+        let res: [u32; 2] = cursor.take().unwrap();
+        assert_eq!(res, [0x78563412, 0xf0debc9a]);
+        assert!(cursor.is_empty());
+
+        // Transactional rollback on partial array failure
+        let mut short = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc]);
+        let err = short.take::<[u32; 2]>().unwrap_err();
+        assert_eq!(err.kind(), ChunkErrorKind::WrongDataLength);
+        assert_eq!(err.pos(), Some(4));
+        assert_eq!(short.pos(), 0);
+        assert_eq!(short.len(), 6);
+    }
+
+    #[test]
+    fn vec_take_test() {
+        let mut cursor = Cursor::full_file(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0]);
+        let res: Vec<u16> = cursor.take().unwrap();
+        assert_eq!(res, [0x3412, 0x7856, 0xbc9a, 0xf0de]);
+        assert!(cursor.is_empty());
+    }
+
+    #[test]
+    fn string_take_advances_pos() {
+        let mut cursor = Cursor::full_file(b"Root\0Next\0");
+        let first: &str = cursor.take().unwrap();
+        assert_eq!(first, "Root");
+        assert_eq!(cursor.pos(), 5);
+
+        let second: CString = cursor.take().unwrap();
+        assert_eq!(second.to_bytes(), b"Next");
+        assert_eq!(cursor.pos(), 10);
+        assert!(cursor.is_empty());
+    }
+}
