@@ -65,9 +65,11 @@ impl<'b> Chunk<'b> {
     /// #    0x04, 0x00, 0x00, 0x00,
     /// #    0x94, 0x26, 0x00, 0x00,
     /// # ]).unwrap();
+    /// let mut count: Option<u32> = None;
+    /// let mut name: Option<String> = None;
     /// let res = match chunk.id() {
-    ///     0x0001 => chunk.decode_data::<u32>().map(drop),
-    ///     0x0002 => chunk.decode_data::<String>().map(drop),
+    ///     0x0001 => chunk.collect_data(&mut count),
+    ///     0x0002 => chunk.collect_data(&mut name),
     ///     _ => Err(chunk.expected("chunk 0x0001 or 0x0002")),
     /// };
     /// # assert!(res.is_err());
