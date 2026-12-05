@@ -40,7 +40,7 @@ impl ReadStateV2 {
         let id1 = reader.read_u32::<LE>()?;
         let id2 = reader.read_u32::<LE>()?;
         if id1 != u32::MAX || id2 != ID2 {
-            return Err(MegReadError::InvalidFileId { id1: id1, id2: id2 });
+            return Err(MegReadError::InvalidFileId { id1, id2 });
         }
         Ok(Self {
             data_start: reader.read_u32::<LE>()?,

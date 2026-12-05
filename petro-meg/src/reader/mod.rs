@@ -1,8 +1,7 @@
 //! Implements MEGA file reading.
 
-use std::io::{Read, Seek};
+use std::io::{self, Read, Seek};
 use std::ops::Range;
-use std::{io, usize};
 
 use byteorder::{LE, ReadBytesExt as _};
 use thiserror::Error;
@@ -217,7 +216,7 @@ pub enum MegReadError {
 #[allow(private_bounds)]
 pub trait ReadMegMeta: Sized + ReadVersion {
     fn read_meg_meta<R: Read>(self, reader: R) -> Result<Vec<FileEntry>, MegReadError> {
-        const DEFAULT_OPTIONS: &'static MegReadOptions = &MegReadOptions::new();
+        const DEFAULT_OPTIONS: &MegReadOptions = &MegReadOptions::new();
         self.read_meg_meta_opt(reader, DEFAULT_OPTIONS)
     }
 

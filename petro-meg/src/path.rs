@@ -12,6 +12,22 @@ use ain::{AinChar, AinStr, AinString, AinStringFromError, AinValidationError, ai
 use thiserror::Error;
 
 macro_rules! impl_path_cmp {
+    (@self $ty:ident) => {
+        impl PartialEq<$ty> for $ty {
+            fn eq(&self, other: &$ty) -> bool {
+                self.components().eq(other.components())
+            }
+        }
+
+        impl PartialOrd<$ty> for $ty {
+            fn partial_cmp(&self, other: &$ty) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        impl_path_cmp!(@impl &$ty, $ty);
+        impl_path_cmp!(@impl $ty, &$ty);
+    };
     (@variants $lhs:ident, $rhs:ident) => {
         impl_path_cmp!(@impl $lhs, $rhs);
         impl_path_cmp!(@impl &$lhs, $rhs);
@@ -97,7 +113,7 @@ impl MegPath {
     /// Converts bytes to a MegPath without checking that it is a valid path.
     ///
     /// Caller must ensure that the path follows the rules described for MEGA file paths.
-    const unsafe fn from_ain_str_unchecked<'a>(ain: &'a AinStr) -> &'a Self {
+    const unsafe fn from_ain_str_unchecked(ain: &AinStr) -> &Self {
         // SAFETY: the layouts, lifetimes, and mutability are the same. Caller is responsible for
         // enforcing path validity.
         let ptr = ain as *const AinStr as *const MegPath;
@@ -107,7 +123,7 @@ impl MegPath {
     /// Converts bytes to a mutable MegPath without checking that it is a valid path.
     ///
     /// Caller must ensure that the path follows the rules described for MEGA file paths.
-    const unsafe fn from_ain_str_unchecked_mut<'a>(ain: &'a mut AinStr) -> &'a mut Self {
+    const unsafe fn from_ain_str_unchecked_mut(ain: &mut AinStr) -> &mut Self {
         // SAFETY: the layouts, lifetimes, and mutability are the same. Caller is responsible for
         // enforcing path validity.
         let ptr = ain as *mut AinStr as *mut MegPath;
@@ -319,7 +335,7 @@ impl MegPath {
     /// name before the *last* `.`
     pub fn file_prefix(&self) -> Option<&AinStr> {
         // Copied from std::path::Path::file_prefix.
-        self.file_name().map(stdutil::split_file_at_dot).and_then(|(before, _after)| Some(before))
+        self.file_name().map(stdutil::split_file_at_dot).map(|(before, _after)| before)
     }
 
     /// Creates an owned [`MegPathBuf`] like `self` but with the given extension.
@@ -394,7 +410,7 @@ impl MegPath {
     }
 }
 
-impl_path_cmp!(@variants MegPath, MegPath);
+impl_path_cmp!(@self MegPath);
 impl_path_cmp!(@variants MegPath, MegPathBuf);
 
 impl Ord for MegPath {
@@ -593,9 +609,7 @@ impl MegPathBuf {
 
     /// Convert an [`AinString`] to a MEGA path.
     pub fn from_ain_string(ain: AinString) -> Result<Self, MegPathError> {
-        if let Err(e) = validate_path(ain.as_ain_str()) {
-            return Err(e);
-        }
+        validate_path(ain.as_ain_str())?;
         Ok(Self(ain))
     }
 
@@ -611,7 +625,7 @@ impl MegPathBuf {
 
     /// Coerces to a &MegPath slice.
     pub fn as_meg_path(&self) -> &MegPath {
-        &self
+        self
     }
 
     /// Extracts the underlying bytes.
@@ -771,7 +785,7 @@ impl MegPathBuf {
 }
 
 impl_path_cmp!(@variants MegPathBuf, MegPath);
-impl_path_cmp!(@variants MegPathBuf, MegPathBuf);
+impl_path_cmp!(@self MegPathBuf);
 
 impl Hash for MegPathBuf {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -955,10 +969,10 @@ const fn validate_extension(ext: &AinStr) -> Result<(), MegPathError> {
         }
         slice = rest;
     }
-    if let [.., last] = ext.as_slice() {
-        if !is_valid_component_end(*last) {
-            return Err(MegPathError::InvalidComponent);
-        }
+    if let [.., last] = ext.as_slice()
+        && !is_valid_component_end(*last)
+    {
+        return Err(MegPathError::InvalidComponent);
     }
     Ok(())
 }
@@ -982,7 +996,7 @@ pub(crate) const fn is_valid_component(ch: AinChar) -> bool {
 #[cfg(all(feature = "dynamic_version", feature = "reader"))]
 pub(crate) fn is_valid_path_chars(chars: &[u8]) -> bool {
     chars.iter().all(|&b| {
-        AinChar::from_u8(b).map_or(false, |ch| is_dir_separator(ch) || is_valid_component(ch))
+        AinChar::from_u8(b).is_some_and(|ch| is_dir_separator(ch) || is_valid_component(ch))
     })
 }
 
