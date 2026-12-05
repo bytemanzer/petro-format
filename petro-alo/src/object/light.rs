@@ -17,13 +17,13 @@ pub struct Light {
     pub color: [f32; 3],
     /// Intensity multiplier of the light.
     pub intensity: f32,
-    /// Distance at which far attenuation ends.
+    /// Distance at which far attenuation ends. Probably only applies to omni and spot lights.
     pub far_attenuation_end: f32,
-    /// Distance at which far attenuation begins.
+    /// Distance at which far attenuation begins. Probably only applies to omni and spot lights.
     pub far_attenuation_start: f32,
-    /// Inner cone angle (hotspot size) in radians for directional/spot lights.
+    /// Inner cone angle (hotspot size) in radians. Probably only applies to spot lights.
     pub hotspot_size: f32,
-    /// Outer cone angle (falloff size) in radians for directional/spot lights.
+    /// Outer cone angle (falloff size) in radians. Probably only applies to spot lights.
     pub falloff_size: f32,
     /// Bone to attach this light to.
     pub parent_bone: usize,
