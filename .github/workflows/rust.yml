@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -15,8 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - name: Install rustfmt
-      run: rustup component add rustfmt
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt
     - name: Check formatting
       run: cargo fmt --all -- --check
 
@@ -25,16 +33,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - name: Install clippy
-      run: rustup component add clippy
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy
     - name: Run clippy
       run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-  build:
+  doc:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@stable
+    - name: Check docs
+      run: cargo doc --workspace --no-deps --all-features
+
+  test:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - name: Build
-      run: cargo build --verbose
+    - uses: dtolnay/rust-toolchain@stable
     - name: Run tests
-      run: cargo test --verbose
+      run: cargo test --workspace --all-features
