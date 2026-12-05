@@ -1,12 +1,12 @@
 //! Provides support for reading (but not writing) Petroglyph's ALO model/particle files and ALA
 //! animation files. Based on Mike Lankamps's excellent documentation of these formats at
-//! [https://glyphxtools.github.io].
+//! [modtools.petrolution.net](https://modtools.petrolution.net/).
 
 use std::fmt;
 
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
-use petro_chunked::error::message::{FormatDescription, typed_chunk};
+use petro_chunked::error::message::{FormatDescription, named_chunk, typed_chunk};
 use petro_chunked::error::{
     ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx, with_unanchored_context,
 };
@@ -30,7 +30,8 @@ mod ids;
 pub mod object;
 pub mod skeleton;
 
-/// An ALO model or particle system.
+/// An ALO model, as documented in the
+/// [Alamo Object Model Format](https://modtools.petrolution.net/file-formats/alo-model-format.html).
 #[derive(Debug)]
 pub struct AloFile {
     /// Skeleton which objects in the mesh attach to.
@@ -90,12 +91,16 @@ impl<'b> FromCursor<'b> for AloFile {
                         Ok(connections)
                     },
                 )?,
+                ids::PARTICLES => {
+                    // We ignore particle systems for now.
+                }
                 _ => {
                     return Err(chunk.expected(one_of![
                         typed_chunk::<Skeleton>(ids::SKELETON),
                         typed_chunk::<Mesh>(ids::MESH),
                         typed_chunk::<Light>(ids::LIGHT),
                         typed_chunk::<Connections>(ids::CONNECTION),
+                        named_chunk(ids::PARTICLES, "Particles"),
                     ]));
                 }
             }
@@ -321,3 +326,36 @@ fn attach_proxies(proxies: &[ProxyConnection], skeleton: &mut Skeleton) -> Resul
 //     }
 // }
 //
+
+#[cfg(test)]
+mod tests {
+    use crate::AloFile;
+    use crate::ids;
+
+    fn data_chunk(id: u32, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + payload.len());
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn container_chunk(id: u32, children: &[Vec<u8>]) -> Vec<u8> {
+        let total_len: usize = children.iter().map(Vec::len).sum();
+        let mut out = Vec::with_capacity(8 + total_len);
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&((total_len as u32) | 0x8000_0000).to_le_bytes());
+        for child in children {
+            out.extend_from_slice(child);
+        }
+        out
+    }
+
+    #[test]
+    fn ignores_top_level_particle_system_chunk() {
+        let particle_alo = container_chunk(ids::PARTICLES, &[data_chunk(0, b"fx_sparks\0")]);
+        let alo = AloFile::parse(&particle_alo).expect("particle ALO should be accepted");
+        assert!(alo.skeleton.bones.is_empty());
+        assert!(alo.objects.is_empty());
+    }
+}

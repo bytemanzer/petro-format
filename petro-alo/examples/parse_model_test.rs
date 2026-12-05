@@ -1,33 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
+use std::process::exit;
 
-use anyhow::Context;
-use bitflags::bitflags;
 use clap::Parser;
 use glam::Vec4Swizzles;
 use petro_alo::AloFile;
-use petro_alo::mesh::{Mesh, Shader, ShaderParam, Submesh, VertexFormat};
+use petro_alo::object::Object;
+use petro_alo::object::light::Light;
+use petro_alo::object::mesh::{Mesh, Shader, ShaderParam};
 use petro_alo::skeleton::{Bone, Proxy};
-
-bitflags! {
-    #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
-    struct VertexFields: u32 {
-        const POS = 0x0000_0001;
-        const NORM = 0x0000_0002;
-        const TC0 = 0x0000_0004;
-        const TC1 = 0x0000_0008;
-        const TC2 = 0x0000_0010;
-        const TC3 = 0x0000_0020;
-        const TC4 = 0x0000_0040;
-        const TAN = 0x0000_0080;
-        const BIN = 0x0000_0100;
-        const COL = 0x0000_0200;
-        const BIDX = 0x0000_0400;
-        const BWT = 0x0000_0800;
-        const BMAP = 0x0000_1000;
-    }
-}
 
 #[derive(Parser)]
 struct Args {
@@ -35,27 +17,23 @@ struct Args {
     files: Vec<PathBuf>,
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     tracing_subscriber::fmt::init();
     let args = Args::parse();
 
-    let mut formats = BTreeMap::new();
     let mut shaders = BTreeMap::new();
     let mut params = BTreeMap::new();
     for file in &args.files {
-        let content =
-            std::fs::read(file).with_context(|| format!("parsing file {}", file.display()))?;
-        let alo =
-            AloFile::parse(&content).with_context(|| format!("parsing file {}", file.display()))?;
+        let content = std::fs::read(file).unwrap_or_else(|err| {
+            eprintln!("failed to read {}: {err:#}", file.display());
+            exit(1);
+        });
+        let alo = AloFile::parse(&content).unwrap_or_else(|err| {
+            eprintln!("failed to parse {}: {err:#}", file.display());
+            exit(1);
+        });
         println!("{}:", file.display());
-        show_model(&alo, &mut formats, &mut shaders, &mut params, Indent::new(4));
-    }
-    println!("All discovered vertex formats:");
-    for (format, fields) in formats {
-        println!("{format}: {:?}", format.parse::<VertexFormat>().unwrap());
-        for fmt in fields {
-            println!("    {fmt:?}");
-        }
+        show_model(&alo, &mut shaders, &mut params, Indent::new(4));
     }
     println!("All discovered shaders");
     for (name, params) in shaders {
@@ -65,20 +43,18 @@ fn main() -> anyhow::Result<()> {
     for (name, formats) in params {
         println!("    {name}: {formats:?}");
     }
-    Ok(())
 }
 
 fn show_model(
     model: &AloFile,
-    formats: &mut BTreeMap<String, BTreeSet<VertexFields>>,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
 ) {
     println!("{indent}Skeleton:");
     show_bones(&model.skeleton.bones, None, indent.bump());
-    println!("{indent}Meshes:");
-    show_meshes(&model.meshes, &model.skeleton.bones, formats, shaders, params, indent.bump());
+    println!("{indent}Objects:");
+    show_objects(&model.objects, &model.skeleton.bones, shaders, params, indent.bump());
 }
 
 fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
@@ -106,33 +82,48 @@ fn show_proxies(proxies: &[Proxy], indent: Indent) {
     }
 }
 
-fn show_meshes(
-    meshes: &[Mesh],
+fn show_objects(
+    objects: &[Object],
     bones: &[Bone],
-    formats: &mut BTreeMap<String, BTreeSet<VertexFields>>,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
 ) {
-    for mesh in meshes {
-        print!("{indent}{}:", mesh.name);
-        if mesh.hidden {
-            print!(" Hidden");
-        }
-        if mesh.collision_enabled {
-            print!(" Collider");
-        }
-        println!(" [{}]", bones[mesh.parent_bone].name);
-        let indent = indent.bump();
-        for (idx, submesh) in mesh.submeshes.iter().enumerate() {
-            println!("{indent}Submesh {idx: >2}: vertfmt={:?}", submesh.vertex_format);
-            show_shader_params(&submesh.shader, shaders, params, indent.bump());
-            formats
-                .entry(submesh.vertex_format_string.clone())
-                .or_default()
-                .insert(find_used_vertex_values(submesh));
+    for object in objects {
+        match object {
+            Object::Mesh(mesh) => show_mesh(mesh, bones, shaders, params, indent),
+            Object::Light(light) => show_light(light, bones, indent),
         }
     }
+}
+
+fn show_mesh(
+    mesh: &Mesh,
+    bones: &[Bone],
+    shaders: &mut BTreeMap<String, BTreeSet<String>>,
+    params: &mut BTreeMap<String, BTreeSet<&'static str>>,
+    indent: Indent,
+) {
+    print!("{indent}Mesh {}:", mesh.name);
+    if mesh.hidden {
+        print!(" Hidden");
+    }
+    if mesh.collision_enabled {
+        print!(" Collider");
+    }
+    println!(" [{}]", bones[mesh.parent_bone].name);
+    let indent = indent.bump();
+    for (idx, submesh) in mesh.submeshes.iter().enumerate() {
+        println!("{indent}Submesh {idx: >2}: vertfmt={:?}", submesh.vertex_format);
+        show_shader_params(&submesh.shader, shaders, params, indent.bump());
+    }
+}
+
+fn show_light(light: &Light, bones: &[Bone], indent: Indent) {
+    println!(
+        "{indent}Light {}: {:?} color={:?} intensity={} [{}]",
+        light.name, light.light_type, light.color, light.intensity, bones[light.parent_bone].name
+    );
 }
 
 fn show_shader_params(
@@ -141,8 +132,8 @@ fn show_shader_params(
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
 ) {
-    println!("{indent}Shader {}", shader.filename);
-    let shader_param_set = shaders.entry(shader.filename.clone()).or_default();
+    println!("{indent}Shader {}", shader.name);
+    let shader_param_set = shaders.entry(shader.name.clone()).or_default();
     let indent = indent.bump();
     for (name, value) in &shader.params {
         println!("{indent}{}: {:?}", name, value);
@@ -156,48 +147,6 @@ fn show_shader_params(
         shader_param_set.insert(name.clone());
         params.entry(name.clone()).or_default().insert(ty);
     }
-}
-
-fn find_used_vertex_values(submesh: &Submesh) -> VertexFields {
-    let mut fields = VertexFields::empty();
-    let vertex_data = &submesh.vertex_data;
-    if vertex_data.positions.iter().any(|&p| p != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::POS;
-    }
-    if vertex_data.normals.iter().any(|&n| n != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::NORM;
-    }
-    if vertex_data.tex_coords[0].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC0;
-    }
-    if vertex_data.tex_coords[1].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC1;
-    }
-    if vertex_data.tex_coords[2].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC2;
-    }
-    if vertex_data.tex_coords[3].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC3;
-    }
-    if vertex_data.tangents.iter().any(|&t| t != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::TAN;
-    }
-    if vertex_data.binormals.iter().any(|&t| t != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::BIN;
-    }
-    if vertex_data.colors.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
-        fields |= VertexFields::COL;
-    }
-    if vertex_data.bone_indices.iter().any(|&t| t != [0, 0, 0, 0]) {
-        fields |= VertexFields::BIDX;
-    }
-    if vertex_data.bone_weights.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
-        fields |= VertexFields::BWT;
-    }
-    if !submesh.bone_mappings.is_empty() {
-        fields |= VertexFields::BMAP;
-    }
-    fields
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -217,7 +166,7 @@ impl Indent {
 
 impl fmt::Display for Indent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const SPACE: &'static str = "                    ";
+        const SPACE: &str = "                    ";
         for idx in (0..self.depth).step_by(SPACE.len()) {
             let n = (self.depth - idx).min(SPACE.len());
             f.write_str(&SPACE[..n])?;

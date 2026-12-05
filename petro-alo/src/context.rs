@@ -50,7 +50,7 @@ pub(crate) struct ValidatingSubmesh(
 
 impl Display for ValidatingSubmesh {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "while validting submesh {}", self.0)
+        write!(f, "while validating submesh {}", self.0)
     }
 }
 
