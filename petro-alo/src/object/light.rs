@@ -1,6 +1,5 @@
 use std::fmt;
 
-use glam::Vec3;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field};
 use petro_chunked::error::{ChunkError, ChunkErrorKind};
@@ -8,23 +7,23 @@ use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use crate::ids;
 
 /// A light in an ALO model.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Light {
     /// Name of this light.
     pub name: String,
     /// Kind of light source.
     pub light_type: LightType,
     /// RGB color of the light.
-    pub color: Vec3,
+    pub color: [f32; 3],
     /// Intensity multiplier of the light.
     pub intensity: f32,
     /// Distance at which far attenuation ends.
     pub far_attenuation_end: f32,
     /// Distance at which far attenuation begins.
     pub far_attenuation_start: f32,
-    /// Inner cone angle (hotspot size) for directional/spot lights.
+    /// Inner cone angle (hotspot size) in radians for directional/spot lights.
     pub hotspot_size: f32,
-    /// Outer cone angle (falloff size) for directional/spot lights.
+    /// Outer cone angle (falloff size) in radians for directional/spot lights.
     pub falloff_size: f32,
     /// Bone to attach this light to.
     pub parent_bone: usize,
@@ -88,7 +87,7 @@ impl<'b> FromCursor<'b> for LightName {
 /// Light properties stored in chunk `0x00001302`.
 struct LightInfo {
     light_type: LightType,
-    color: Vec3,
+    color: [f32; 3],
     intensity: f32,
     far_attenuation_end: f32,
     far_attenuation_start: f32,
@@ -165,5 +164,44 @@ impl<'b> FromCursor<'b> for LightType {
             }
         };
         Ok(light_type)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ids;
+    use crate::object::light::{Light, LightType};
+
+    fn data_chunk(id: u32, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + payload.len());
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    #[test]
+    fn decode_spot_light() {
+        let mut light_info = Vec::with_capacity(28);
+        light_info.extend_from_slice(&2u32.to_le_bytes()); // Spot
+        for v in [0.25f32, 0.5, 1.0, 2.5, 200.0, 10.0, 0.5, 0.75] {
+            light_info.extend_from_slice(&v.to_le_bytes());
+        }
+        let children = [
+            data_chunk(ids::LIGHT_NAME, b"Headlight\0"),
+            data_chunk(ids::LIGHT_DATA, &light_info),
+        ]
+        .concat();
+
+        let light: Light = petro_chunked::decode(&children).expect("valid light chunks");
+        assert_eq!(light.name, "Headlight");
+        assert_eq!(light.light_type, LightType::Spot);
+        assert_eq!(light.color, [0.25, 0.5, 1.0]);
+        assert_eq!(light.intensity, 2.5);
+        assert_eq!(light.far_attenuation_end, 200.0);
+        assert_eq!(light.far_attenuation_start, 10.0);
+        assert_eq!(light.hotspot_size, 0.5);
+        assert_eq!(light.falloff_size, 0.75);
+        assert_eq!(light.parent_bone, 0);
     }
 }

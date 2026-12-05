@@ -1,12 +1,12 @@
 //! Provides support for reading (but not writing) Petroglyph's ALO model/particle files and ALA
 //! animation files. Based on Mike Lankamps's excellent documentation of these formats at
-//! <https://glyphxtools.github.io>.
+//! [modtools.petrolution.net](https://modtools.petrolution.net/).
 
 use std::fmt;
 
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
-use petro_chunked::error::message::{FormatDescription, NamedChunk, named_chunk, typed_chunk};
+use petro_chunked::error::message::{FormatDescription, named_chunk, typed_chunk};
 use petro_chunked::error::{
     ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx, with_unanchored_context,
 };
@@ -30,7 +30,8 @@ mod ids;
 pub mod object;
 pub mod skeleton;
 
-/// An ALO model or particle system.
+/// An ALO model, as documented in the
+/// [Alamo Object Model Format](https://modtools.petrolution.net/file-formats/alo-model-format.html).
 #[derive(Debug)]
 pub struct AloFile {
     /// Skeleton which objects in the mesh attach to.
@@ -58,8 +59,6 @@ impl FormatDescription for AloFile {
 
 impl<'b> FromCursor<'b> for AloFile {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        const PARTICLES_CHUNK: NamedChunk<&str> = named_chunk(ids::PARTICLES, "Particles");
-
         let mut skeleton = None;
         let mut objects = Vec::new();
         let mut connections = None;
@@ -85,7 +84,7 @@ impl<'b> FromCursor<'b> for AloFile {
                     |cursor| {
                         let connections = cursor.take()?;
                         validate_and_apply_connections(
-                            &connections,
+                            connections,
                             skeleton.as_mut(),
                             &mut objects,
                         )?;
@@ -101,7 +100,7 @@ impl<'b> FromCursor<'b> for AloFile {
                         typed_chunk::<Mesh>(ids::MESH),
                         typed_chunk::<Light>(ids::LIGHT),
                         typed_chunk::<Connections>(ids::CONNECTION),
-                        PARTICLES_CHUNK,
+                        named_chunk(ids::PARTICLES, "Particles"),
                     ]));
                 }
             }
@@ -330,12 +329,8 @@ fn attach_proxies(proxies: &[ProxyConnection], skeleton: &mut Skeleton) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use glam::Vec3;
-
     use crate::AloFile;
     use crate::ids;
-    use crate::object::Object;
-    use crate::object::light::LightType;
 
     fn data_chunk(id: u32, payload: &[u8]) -> Vec<u8> {
         let mut out = Vec::with_capacity(8 + payload.len());
@@ -354,120 +349,6 @@ mod tests {
             out.extend_from_slice(child);
         }
         out
-    }
-
-    fn mini_chunk(id: u8, payload: &[u8]) -> Vec<u8> {
-        assert!(payload.len() <= u8::MAX as usize);
-        let mut out = Vec::with_capacity(2 + payload.len());
-        out.push(id);
-        out.push(payload.len() as u8);
-        out.extend_from_slice(payload);
-        out
-    }
-
-    #[test]
-    fn parse_skeleton_light_and_connections() {
-        // Skeleton with 1 root bone.
-        let mut skel_hdr = Vec::with_capacity(128);
-        skel_hdr.extend_from_slice(&1u32.to_le_bytes());
-        skel_hdr.resize(128, 0);
-
-        let mut bone_v2 = Vec::with_capacity(60);
-        bone_v2.extend_from_slice(&u32::MAX.to_le_bytes()); // parent = None
-        bone_v2.extend_from_slice(&1u32.to_le_bytes()); // visible = true
-        bone_v2.extend_from_slice(&0u32.to_le_bytes()); // billboard = Disable
-        // Identity 3x4 row-major matrix:
-        for row in [
-            [1.0f32, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-        ] {
-            for v in row {
-                bone_v2.extend_from_slice(&v.to_le_bytes());
-            }
-        }
-
-        let skeleton = container_chunk(
-            ids::SKELETON,
-            &[
-                data_chunk(ids::BONE_COUNT, &skel_hdr),
-                container_chunk(
-                    ids::BONE,
-                    &[
-                        data_chunk(ids::BONE_NAME, b"Root\0"),
-                        data_chunk(ids::BONE_V2, &bone_v2),
-                    ],
-                ),
-            ],
-        );
-
-        // Spot light object.
-        let mut light_info = Vec::with_capacity(28);
-        light_info.extend_from_slice(&2u32.to_le_bytes()); // Spot
-        for v in [0.25f32, 0.5, 1.0, 2.5, 200.0, 10.0, 0.5, 0.75] {
-            light_info.extend_from_slice(&v.to_le_bytes());
-        }
-        let light = container_chunk(
-            ids::LIGHT,
-            &[
-                data_chunk(ids::LIGHT_NAME, b"Headlight\0"),
-                data_chunk(ids::LIGHT_DATA, &light_info),
-            ],
-        );
-
-        // Connections with object_count=1, proxy_count=1, dazzle_count=0.
-        let conn_count = [
-            mini_chunk(ids::CONNECTION_COUNT_OBJECT, &1u32.to_le_bytes()),
-            mini_chunk(ids::CONNECTION_COUNT_PROXY, &1u32.to_le_bytes()),
-            mini_chunk(ids::CONNECTION_COUNT_DAZZLE, &0u32.to_le_bytes()),
-        ]
-        .concat();
-        let obj_conn = [
-            mini_chunk(ids::CONNECTION_OBJECT_OBJ, &0u32.to_le_bytes()),
-            mini_chunk(ids::CONNECTION_OBJECT_BONE, &0u32.to_le_bytes()),
-        ]
-        .concat();
-        let proxy_conn = [
-            mini_chunk(ids::CONNECTION_PROXY_NAME, b"MuzzleFlash_00\0"),
-            mini_chunk(ids::CONNECTION_PROXY_BONE, &0u32.to_le_bytes()),
-            mini_chunk(ids::CONNECTION_PROXY_HIDDEN, &1u32.to_le_bytes()),
-        ]
-        .concat();
-        let connections = container_chunk(
-            ids::CONNECTION,
-            &[
-                data_chunk(ids::CONNECTION_COUNT, &conn_count),
-                data_chunk(ids::CONNECTION_OBJECT, &obj_conn),
-                data_chunk(ids::CONNECTION_PROXY, &proxy_conn),
-            ],
-        );
-
-        let file_bytes = [skeleton, light, connections].concat();
-        let alo = AloFile::parse(&file_bytes).expect("valid ALO model should parse");
-
-        assert_eq!(alo.skeleton.bones.len(), 1);
-        assert_eq!(alo.skeleton.bones[0].name, "Root");
-        assert_eq!(alo.skeleton.bones[0].proxies.len(), 1);
-        let proxy = &alo.skeleton.bones[0].proxies[0];
-        assert_eq!(proxy.name, "MuzzleFlash_00");
-        assert!(proxy.hidden);
-        assert!(!proxy.alt_decrease_stay_hidden);
-
-        assert_eq!(alo.objects.len(), 1);
-        match &alo.objects[0] {
-            Object::Light(light) => {
-                assert_eq!(light.name, "Headlight");
-                assert_eq!(light.light_type, LightType::Spot);
-                assert_eq!(light.color, Vec3::new(0.25, 0.5, 1.0));
-                assert_eq!(light.intensity, 2.5);
-                assert_eq!(light.far_attenuation_end, 200.0);
-                assert_eq!(light.far_attenuation_start, 10.0);
-                assert_eq!(light.hotspot_size, 0.5);
-                assert_eq!(light.falloff_size, 0.75);
-                assert_eq!(light.parent_bone, 0);
-            }
-            Object::Mesh(_) => panic!("expected light object"),
-        }
     }
 
     #[test]

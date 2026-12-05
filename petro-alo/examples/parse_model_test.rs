@@ -3,33 +3,13 @@ use std::fmt;
 use std::path::PathBuf;
 use std::process::exit;
 
-use bitflags::bitflags;
 use clap::Parser;
 use glam::Vec4Swizzles;
 use petro_alo::AloFile;
 use petro_alo::object::Object;
 use petro_alo::object::light::Light;
-use petro_alo::object::mesh::{Mesh, Shader, ShaderParam, Submesh, VertexFormat};
+use petro_alo::object::mesh::{Mesh, Shader, ShaderParam};
 use petro_alo::skeleton::{Bone, Proxy};
-
-bitflags! {
-    #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
-    struct VertexFields: u32 {
-        const POS = 0x0000_0001;
-        const NORM = 0x0000_0002;
-        const TC0 = 0x0000_0004;
-        const TC1 = 0x0000_0008;
-        const TC2 = 0x0000_0010;
-        const TC3 = 0x0000_0020;
-        const TC4 = 0x0000_0040;
-        const TAN = 0x0000_0080;
-        const BIN = 0x0000_0100;
-        const COL = 0x0000_0200;
-        const BIDX = 0x0000_0400;
-        const BWT = 0x0000_0800;
-        const BMAP = 0x0000_1000;
-    }
-}
 
 #[derive(Parser)]
 struct Args {
@@ -41,33 +21,19 @@ fn main() {
     tracing_subscriber::fmt::init();
     let args = Args::parse();
 
-    let mut formats = BTreeMap::new();
     let mut shaders = BTreeMap::new();
     let mut params = BTreeMap::new();
     for file in &args.files {
-        let content = match std::fs::read(file) {
-            Ok(content) => content,
-            Err(err) => {
-                eprintln!("failed to read {}: {err:#}", file.display());
-                exit(1);
-            }
-        };
-        let alo = match AloFile::parse(&content) {
-            Ok(alo) => alo,
-            Err(err) => {
-                eprintln!("failed to parse {}: {err:#}", file.display());
-                exit(1);
-            }
-        };
+        let content = std::fs::read(file).unwrap_or_else(|err| {
+            eprintln!("failed to read {}: {err:#}", file.display());
+            exit(1);
+        });
+        let alo = AloFile::parse(&content).unwrap_or_else(|err| {
+            eprintln!("failed to parse {}: {err:#}", file.display());
+            exit(1);
+        });
         println!("{}:", file.display());
-        show_model(&alo, &mut formats, &mut shaders, &mut params, Indent::new(4));
-    }
-    println!("All discovered vertex formats:");
-    for (format, fields) in formats {
-        println!("{format:?}:");
-        for fmt in fields {
-            println!("    {fmt:?}");
-        }
+        show_model(&alo, &mut shaders, &mut params, Indent::new(4));
     }
     println!("All discovered shaders");
     for (name, params) in shaders {
@@ -81,7 +47,6 @@ fn main() {
 
 fn show_model(
     model: &AloFile,
-    formats: &mut BTreeMap<VertexFormat, BTreeSet<VertexFields>>,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
@@ -89,7 +54,7 @@ fn show_model(
     println!("{indent}Skeleton:");
     show_bones(&model.skeleton.bones, None, indent.bump());
     println!("{indent}Objects:");
-    show_objects(&model.objects, &model.skeleton.bones, formats, shaders, params, indent.bump());
+    show_objects(&model.objects, &model.skeleton.bones, shaders, params, indent.bump());
 }
 
 fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
@@ -120,14 +85,13 @@ fn show_proxies(proxies: &[Proxy], indent: Indent) {
 fn show_objects(
     objects: &[Object],
     bones: &[Bone],
-    formats: &mut BTreeMap<VertexFormat, BTreeSet<VertexFields>>,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
 ) {
     for object in objects {
         match object {
-            Object::Mesh(mesh) => show_mesh(mesh, bones, formats, shaders, params, indent),
+            Object::Mesh(mesh) => show_mesh(mesh, bones, shaders, params, indent),
             Object::Light(light) => show_light(light, bones, indent),
         }
     }
@@ -136,7 +100,6 @@ fn show_objects(
 fn show_mesh(
     mesh: &Mesh,
     bones: &[Bone],
-    formats: &mut BTreeMap<VertexFormat, BTreeSet<VertexFields>>,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
@@ -153,7 +116,6 @@ fn show_mesh(
     for (idx, submesh) in mesh.submeshes.iter().enumerate() {
         println!("{indent}Submesh {idx: >2}: vertfmt={:?}", submesh.vertex_format);
         show_shader_params(&submesh.shader, shaders, params, indent.bump());
-        formats.entry(submesh.vertex_format).or_default().insert(find_used_vertex_values(submesh));
     }
 }
 
@@ -185,48 +147,6 @@ fn show_shader_params(
         shader_param_set.insert(name.clone());
         params.entry(name.clone()).or_default().insert(ty);
     }
-}
-
-fn find_used_vertex_values(submesh: &Submesh) -> VertexFields {
-    let mut fields = VertexFields::empty();
-    let vertex_data = &submesh.vertex_data;
-    if vertex_data.positions.iter().any(|&p| p != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::POS;
-    }
-    if vertex_data.normals.iter().any(|&n| n != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::NORM;
-    }
-    if vertex_data.tex_coords[0].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC0;
-    }
-    if vertex_data.tex_coords[1].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC1;
-    }
-    if vertex_data.tex_coords[2].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC2;
-    }
-    if vertex_data.tex_coords[3].iter().any(|&t| t != [0.0, 0.0]) {
-        fields |= VertexFields::TC3;
-    }
-    if vertex_data.tangents.iter().any(|&t| t != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::TAN;
-    }
-    if vertex_data.binormals.iter().any(|&t| t != [0.0, 0.0, 0.0]) {
-        fields |= VertexFields::BIN;
-    }
-    if vertex_data.colors.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
-        fields |= VertexFields::COL;
-    }
-    if vertex_data.bone_indices.iter().any(|&t| t != [0, 0, 0, 0]) {
-        fields |= VertexFields::BIDX;
-    }
-    if vertex_data.bone_weights.iter().any(|&t| t != [0.0, 0.0, 0.0, 0.0]) {
-        fields |= VertexFields::BWT;
-    }
-    if !submesh.bone_mappings.is_empty() {
-        fields |= VertexFields::BMAP;
-    }
-    fields
 }
 
 #[derive(Copy, Clone, Debug)]

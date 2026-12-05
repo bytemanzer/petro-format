@@ -375,7 +375,7 @@ impl<'b> FromCursor<'b> for SubmeshHeader {
 
 bitflags! {
     /// Identifies which vertex fields should actually be bound.
-    #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
+    #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
     pub struct VertexFormat : u32 {
         const Positions = 0x01;
         const Normals = 0x02;
