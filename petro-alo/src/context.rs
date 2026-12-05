@@ -157,3 +157,34 @@ impl Display for DecodingVertex {
         write!(f, "while decoding vertex {}", self.0)
     }
 }
+
+#[derive(Debug, Copy, Clone)]
+pub(crate) enum ConnectionKind {
+    Object,
+    Proxy,
+    Dazzle,
+}
+
+impl Display for ConnectionKind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str(match self {
+            Self::Object => "object",
+            Self::Proxy => "proxy",
+            Self::Dazzle => "dazzle",
+        })
+    }
+}
+
+/// Context message saying the primitive index being decoded.
+#[derive(Debug)]
+pub(crate) struct DecodingConnection(
+    pub ConnectionKind,
+    /// Index of the vertex being decoded.
+    pub usize,
+);
+
+impl Display for DecodingConnection {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while decoding {} connection {}", self.0, self.1)
+    }
+}

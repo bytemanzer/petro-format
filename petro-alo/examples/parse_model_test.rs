@@ -6,10 +6,11 @@ use std::process::exit;
 use clap::Parser;
 use glam::Vec4Swizzles;
 use petro_alo::AloFile;
-use petro_alo::object::Object;
-use petro_alo::object::light::Light;
-use petro_alo::object::mesh::{Mesh, Shader, ShaderParam};
-use petro_alo::skeleton::{Bone, Proxy};
+use petro_alo::model::AloModel;
+use petro_alo::model::object::Object;
+use petro_alo::model::object::light::Light;
+use petro_alo::model::object::mesh::{Mesh, Shader, ShaderParam};
+use petro_alo::model::skeleton::{Bone, Proxy};
 
 #[derive(Parser)]
 struct Args {
@@ -33,7 +34,14 @@ fn main() {
             exit(1);
         });
         println!("{}:", file.display());
-        show_model(&alo, &mut shaders, &mut params, Indent::new(4));
+        match alo {
+            AloFile::Model(ref model) => {
+                show_model(model, &mut shaders, &mut params, Indent::new(4))
+            }
+            AloFile::Particles(_) => {
+                println!("    Unknown Particle System");
+            }
+        }
     }
     println!("All discovered shaders");
     for (name, params) in shaders {
@@ -46,15 +54,15 @@ fn main() {
 }
 
 fn show_model(
-    model: &AloFile,
+    model: &AloModel,
     shaders: &mut BTreeMap<String, BTreeSet<String>>,
     params: &mut BTreeMap<String, BTreeSet<&'static str>>,
     indent: Indent,
 ) {
     println!("{indent}Skeleton:");
-    show_bones(&model.skeleton.bones, None, indent.bump());
+    show_bones(&model.skeleton, None, indent.bump());
     println!("{indent}Objects:");
-    show_objects(&model.objects, &model.skeleton.bones, shaders, params, indent.bump());
+    show_objects(&model.objects, &model.skeleton, shaders, params, indent.bump());
 }
 
 fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {

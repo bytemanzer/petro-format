@@ -13,7 +13,7 @@ use crate::error::{ChunkError, ChunkErrorKind};
 pub use self::glam::*;
 
 /// A boolean storead as an 8-bit 0 or 1 on the wire.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Bool8(pub bool);
 
 impl From<bool> for Bool8 {
@@ -55,7 +55,7 @@ impl<'b> FromCursor<'b> for Bool8 {
 }
 
 /// A boolean stored as a 32-bit 0 or 1.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Bool32(pub bool);
 
 impl From<bool> for Bool32 {
@@ -97,7 +97,7 @@ impl<'b> FromCursor<'b> for Bool32 {
 }
 
 /// A Usize packed as 8 bits on the wire.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Usize8(pub usize);
 
 impl From<usize> for Usize8 {
@@ -130,7 +130,7 @@ impl<'b> FromCursor<'b> for Usize8 {
 }
 
 /// A Usize packed as 32 bits on the wire.
-#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Usize32(pub usize);
 
 impl FormatDescription for Usize32 {
@@ -161,6 +161,7 @@ impl<'b> FromCursor<'b> for Usize32 {
 }
 
 /// A vector of usize indices packed as 32 bites on the wire.
+#[derive(Debug, Default, Clone, Eq, PartialEq)]
 pub struct VecUsize32(pub Vec<usize>);
 
 impl FormatDescription for VecUsize32 {
@@ -188,6 +189,7 @@ impl<'b> FromCursor<'b> for VecUsize32 {
 
 /// An optional index, packed as 32 bits on the wire. As a special case, a value of 0xFFFFFFFF means
 /// `None`.
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct OptUsize32(pub Option<usize>);
 
 impl FormatDescription for OptUsize32 {

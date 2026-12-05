@@ -13,7 +13,7 @@ use crate::ids;
 
 /// The Skeleton from an ALO file.
 #[derive(Default, Debug)]
-pub struct Skeleton {
+pub(crate) struct Skeleton {
     /// The bones that make up the skeleton.
     pub bones: Vec<Bone>,
 }
