@@ -746,6 +746,7 @@ impl<T: DescribeType> FormatDescription for ShaderParamChunk<T> {
 
 // Just be lazy: use 'static since that's all we need, no need to go defining a custom description
 // type for ShaderParamChunk.
+// mini_chunk_map doesn't suport generics, so we hand-write the unapcking loop.
 impl<'b, T: FromCursor<'b> + 'static> FromCursor<'b> for ShaderParamChunk<T> {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         const NAME: u8 = ids::SUBMESH_MATERIAL_PARAM_NAME;
