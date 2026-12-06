@@ -3,7 +3,7 @@ use std::fmt;
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{
-    FormatDescription, MissingRequired, NamedChunk, WhileDecoding, named_chunk, typed_chunk,
+    FormatDescription, MissingRequired, NamedChunk, named_chunk, typed_chunk,
 };
 use petro_chunked::error::{
     ChunkError, ChunkErrorKind, for_each_unanchored_ctx, with_unanchored_context,
@@ -98,7 +98,7 @@ impl<'b> FromCursor<'b> for AloModel {
                     Ok(())
                 })?,
                 ids::CONNECTION => {
-                    chunk.decode_chunks_with_ctx(WhileDecoding(CONNECTIONS_CHUNK), |cursor| {
+                    chunk.decode_chunks_with(CONNECTIONS_CHUNK.name, |cursor| {
                         let connections = cursor.take()?;
                         // The connections we put in the Option<Connections> variable outside
                         // the loop is a hollowed-out shell which only serves as a marker that we've already seen a

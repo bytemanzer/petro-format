@@ -1,11 +1,12 @@
 [package]
 name = "petro-chunked"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Low-level helper for building parsers for Petroglyph's chunked file formats"
 license.workspace = true
 keywords = ["gamedev", "petroglyph", "chunked+file"]
 categories.workspace = true
+documentation = "https://docs.rs/petro-chunked"
 repository = "https://github.com/bytemanzer/petro-format"
 
 [features]

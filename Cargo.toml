@@ -17,7 +17,7 @@ crc32fast = "1.5.5"
 glam = "0.33.12"
 globset = "0.4.22"
 petro-meg = { version = "1.1.2", path = "petro-meg" }
-petro-chunked = { version = "0.1.0", path = "petro-chunked" }
+petro-chunked = { version = "0.2.0", path = "petro-chunked" }
 regex = "1.13.2"
 thiserror = "2.0.21"
 tracing = "0.1.44"

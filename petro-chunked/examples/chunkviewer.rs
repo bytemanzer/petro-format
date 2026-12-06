@@ -40,7 +40,7 @@ fn print_chunked(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkError> 
     while !cursor.is_empty() {
         let chunk: Chunk = cursor.take()?;
         println!("{indent}Found chunk with ID 0x{:0>8x} at offset {}", chunk.id(), chunk.pos());
-        chunk.decode_with(|kind, cursor| match kind {
+        chunk.decode_with("<Unknown>", |kind, cursor| match kind {
             ChunkContentKind::Data => print_data_or_mini(cursor, indent.bump()),
             ChunkContentKind::Chunks => print_chunked(cursor, indent.bump()),
         })?;
@@ -53,7 +53,7 @@ fn print_data_or_mini(cursor: &mut Cursor, indent: Indent) -> Result<(), ChunkEr
         Ok(mini_chunks) => {
             for chunk in mini_chunks {
                 println!("{indent}Mini-Chunk ID 0x{:0>2x} at offset {}", chunk.id(), chunk.pos());
-                chunk.decode_with(|cursor| {
+                chunk.decode_with("<Unknown>", |cursor| {
                     print_data(cursor.take_all(), indent.bump());
                     Ok(())
                 })?;

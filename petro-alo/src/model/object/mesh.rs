@@ -9,7 +9,7 @@ use glam::Vec3;
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{
-    DescribeType, FormatDescription, NamedChunk, WhileDecoding, decoding_field, named_chunk,
+    DescribeType, FormatDescription, NamedChunk, decoding_field, named_chunk, named_mini_chunk,
     typed_chunk,
 };
 use petro_chunked::error::{
@@ -17,8 +17,8 @@ use petro_chunked::error::{
     with_unanchored_context,
 };
 use petro_chunked::minichunk::MiniChunk;
+use petro_chunked::one_of;
 use petro_chunked::wireformat::{Bool32, Usize32, VecUsize32};
-use petro_chunked::{named_mini_chunk_id, one_of};
 
 use crate::context::{
     DecodingPrimitive, DecodingShaderParam, DecodingSubmesh, DecodingVertex,
@@ -250,7 +250,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
             let chunk: Chunk = cursor.take()?;
             match chunk.id() {
                 ids::SUBMESH_INDEX_BUF => {
-                    chunk.collect_data_with_name(INDEX_BUF, &mut primitives, |cursor| {
+                    chunk.collect_data_with(INDEX_BUF.name, &mut primitives, |cursor| {
                         take_index_buf(cursor, num_verts, num_primitives)
                     })?
                 }
@@ -265,10 +265,9 @@ impl<'b> FromCursor<'b> for SubmeshData {
                             chunk.pos(),
                         ));
                     }
-                    vertex_data =
-                        Some(chunk.decode_data_with_ctx(WhileDecoding(BUF_V1), |cursor| {
-                            SubmeshVertexData::take_from::<false>(cursor, num_verts, vertex_format)
-                        })?);
+                    vertex_data = Some(chunk.decode_data_with(BUF_V1.name, |cursor| {
+                        SubmeshVertexData::take_from::<false>(cursor, num_verts, vertex_format)
+                    })?);
                 }
                 ids::SUBMESH_VERTEX_BUF_V2 => {
                     if vertex_data.is_some() {
@@ -281,13 +280,12 @@ impl<'b> FromCursor<'b> for SubmeshData {
                             chunk.pos(),
                         ));
                     }
-                    vertex_data =
-                        Some(chunk.decode_data_with_ctx(WhileDecoding(BUF_V2), |cursor| {
-                            SubmeshVertexData::take_from::<true>(cursor, num_verts, vertex_format)
-                        })?);
+                    vertex_data = Some(chunk.decode_data_with(BUF_V2.name, |cursor| {
+                        SubmeshVertexData::take_from::<true>(cursor, num_verts, vertex_format)
+                    })?);
                 }
                 ids::SUBMESH_ANIM_MAP => {
-                    chunk.collect_data_with_name(ANIM_MAP, &mut bone_mappings, |cursor| {
+                    chunk.collect_data_with(ANIM_MAP.name, &mut bone_mappings, |cursor| {
                         let VecUsize32(mappings) = cursor.take()?;
                         Ok(mappings)
                     })?
@@ -750,20 +748,25 @@ impl<T: DescribeType> FormatDescription for ShaderParamChunk<T> {
 // type for ShaderParamChunk.
 impl<'b, T: FromCursor<'b> + 'static> FromCursor<'b> for ShaderParamChunk<T> {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        named_mini_chunk_id!(Name = ids::SUBMESH_MATERIAL_PARAM_NAME, "name");
-        named_mini_chunk_id!(Value = ids::SUBMESH_MATERIAL_PARAM_VALUE, "value");
+        const NAME: u8 = ids::SUBMESH_MATERIAL_PARAM_NAME;
+        const VAL: u8 = ids::SUBMESH_MATERIAL_PARAM_VALUE;
         let (mut name, mut value) = (None, None);
         while !cursor.is_empty() {
             let chunk: MiniChunk = cursor.take()?;
             match chunk.id() {
-                Name::ID => chunk.collect_named(Name, &mut name)?,
-                Value::ID => chunk.collect_named(Value, &mut value)?,
-                _ => return Err(chunk.expected(one_of!(Name, Value))),
+                NAME => chunk.collect_named("name", &mut name)?,
+                VAL => chunk.collect_named("value", &mut value)?,
+                _ => {
+                    return Err(chunk.expected(one_of![
+                        named_mini_chunk(NAME, "name"),
+                        named_mini_chunk(VAL, "value"),
+                    ]));
+                }
             }
         }
         Ok(ShaderParamChunk {
-            name: name.require(Name, cursor.pos())?,
-            value: value.require(Value, cursor.pos())?,
+            name: name.require(named_mini_chunk(NAME, "name"), cursor.pos())?,
+            value: value.require(named_mini_chunk(VAL, "value"), cursor.pos())?,
         })
     }
 }

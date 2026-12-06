@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Parser for Petroglyph ALO model/particle files and ALA animation files"
 license.workspace = true
-keywords = ["gamedev", "petroglyph", "alo", "alo+file", "ala", "ala+file"]
+keywords = ["gamedev", "petroglyph", "alo+file", "ala+file"]
 categories.workspace = true
 repository = "https://github.com/bytemanzer/petro-format"
 

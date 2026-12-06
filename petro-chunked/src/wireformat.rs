@@ -1,4 +1,7 @@
 //! Provides helpers for unpacking certain Rust types from alternate wire-format types.
+//!
+//! For these helpers, typical usage is like: `let Helper(foo) =
+//! cursor.take_ctx(decoding_field("foo"))?;`
 
 use std::fmt;
 
@@ -97,6 +100,13 @@ impl<'b> FromCursor<'b> for Bool32 {
 }
 
 /// A Usize packed as 8 bits on the wire.
+///
+/// This type is handy to make it explicit that a field should consume 8 bits while decoding, but
+/// that it will be used as an index, and so you want to expand it to `usize`. You can of course do
+/// this with an `as` cast from u8, like `let foo = cursor.take::<u8>()? as usize;`, but it can be
+/// clearer and simpler to write `let Usize8(foo) = cursor.take()?;` in many cases. Plus doing it
+/// this way gets you clearer error messages if decoding fails, since it will report that the type
+/// is an index-like rather than just any u8.
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Usize8(pub usize);
 
@@ -130,8 +140,26 @@ impl<'b> FromCursor<'b> for Usize8 {
 }
 
 /// A Usize packed as 32 bits on the wire.
+///
+/// This helper isn't that necessary on most systems, since you could just use `u32`'s
+/// implementation of [`FromCursor`] an then upcast to `usize`, but this type exists for
+/// technical-compatibility with 16 bit pointers (rarely necessary) and explicit documentation (nice
+/// to have). It's also useful because you can decode like `let Usize32(field) = cursor.take()?;` and
+/// then you don't need a cast later on.
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Usize32(pub usize);
+
+impl From<usize> for Usize32 {
+    fn from(value: usize) -> Self {
+        Self(value)
+    }
+}
+
+impl From<Usize32> for usize {
+    fn from(value: Usize32) -> Self {
+        value.0
+    }
+}
 
 impl FormatDescription for Usize32 {
     fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
@@ -189,6 +217,12 @@ impl<'b> FromCursor<'b> for VecUsize32 {
 
 /// An optional index, packed as 32 bits on the wire. As a special case, a value of 0xFFFFFFFF means
 /// `None`.
+///
+/// This type is useful for handling some packed 32-bit index values used in some chunked formats,
+/// where `-1` or equivalently `u32::MAX` represents an "absent" value. Handling these values would
+/// take multiple steps if done manually, since you'd probalby want to check for MAX before casting
+/// to `usize`. With this type, you can just write `let OptUsize32(foo) = cursor.take()?;` and you
+/// get an `Option<usize>` straight from a 32 bit value.
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct OptUsize32(pub Option<usize>);
 

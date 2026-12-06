@@ -58,9 +58,9 @@ pub fn chunk(id: u32) -> Chunk {
 #[derive(Debug, Copy, Clone)]
 pub struct NamedChunk<M> {
     /// Id of the chunk.
-    id: u32,
+    pub id: u32,
     /// Type of the type being used as the chunk body.
-    name: M,
+    pub name: M,
 }
 
 impl<M: Display> Display for NamedChunk<M> {
@@ -109,22 +109,27 @@ pub fn mini_chunk(id: u8) -> MiniChunk {
 
 /// Partial context fragment which prints `"mini-chunk 0x{id:0>2x} ({typename})"`.
 #[derive(Debug)]
-pub struct TypedMiniChunk<M> {
+pub struct NamedMiniChunk<M> {
     /// Id of the mini-chunk.
     id: u8,
     /// Type of the type being used as the chunk body.
-    typename: M,
+    name: M,
 }
 
-impl<M: Display> Display for TypedMiniChunk<M> {
+impl<M: Display> Display for NamedMiniChunk<M> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "mini-chunk 0x{:0>2x} ({})", self.id, self.typename)
+        write!(f, "mini-chunk 0x{:0>2x} ({})", self.id, self.name)
     }
 }
 
+/// Gets a message fragment which prints `"chunk 0x{id:0>8x} ({typename})"`.
+pub const fn named_mini_chunk<N>(id: u8, name: N) -> NamedMiniChunk<N> {
+    NamedMiniChunk { id, name }
+}
+
 /// Gets a message fragment which prints `"mini-chunk 0x{id:0>2x} ({typename})"`.
-pub fn typed_mini_chunk<T: DescribeType>(id: u8) -> TypedMiniChunk<T::Description> {
-    TypedMiniChunk { id, typename: T::describe() }
+pub fn typed_mini_chunk<T: DescribeType>(id: u8) -> NamedMiniChunk<T::Description> {
+    NamedMiniChunk { id, name: T::describe() }
 }
 
 /// Fragment that just prints `"mini-chunk body"`.

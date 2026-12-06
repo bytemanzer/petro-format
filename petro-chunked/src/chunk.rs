@@ -3,8 +3,7 @@ use std::fmt;
 use crate::cursor::{Cursor, CursorPosContext as _, FromCursor};
 use crate::error::message::{
     ChunkBody, DescribeType, Duplicate, FormatDescription, Unexpected, WhileDecoding,
-    WrongChunkKind, chunk, decoding_chunk, decoding_field, decoding_typed_chunk, out_of_range_int,
-    typed_chunk,
+    WrongChunkKind, chunk, decoding_field, named_chunk, out_of_range_int, typed_chunk,
 };
 use crate::error::{ChunkError, ChunkErrorKind, Message};
 
@@ -82,41 +81,30 @@ impl<'b> Chunk<'b> {
         )
     }
 
-    /// Consume this chunk, decoding the contents, regardless of body type, adding the provided
-    /// context message.
+    /// Consume this chunk, decoding the contents, regardless of body type, using the provided name
+    /// as the name of the chunk.
     ///
     /// The `decoder` function must use the entire chunk body, or else a
     /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
-    pub fn decode_with_ctx<F, T>(self, message: impl Message, decoder: F) -> Result<T, ChunkError>
+    pub fn decode_with<F, T>(self, name: impl Message, decoder: F) -> Result<T, ChunkError>
     where
         F: FnOnce(ChunkContentKind, &mut Cursor<'b>) -> Result<T, ChunkError>,
     {
+        let id = self.id;
+        let kind = self.kind;
         let mut body = self.body;
-        body.take_with_ctx(message, |cursor| {
-            let res = decoder(self.kind, cursor)?;
+        body.take_with_ctx(WhileDecoding(named_chunk(id, name)), |cursor| {
+            let res = decoder(kind, cursor)?;
             cursor.reject_unused(ChunkBody)?;
             Ok(res)
         })
     }
 
-    /// Consume this chunk, decoding the contents, regardless of body type. This will add a context
-    /// message listing the chunk being decoded on error.
-    ///
-    /// The `decoder` function must use the entire chunk body, or else a
-    /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
-    pub fn decode_with<F, T>(self, decoder: F) -> Result<T, ChunkError>
-    where
-        F: FnOnce(ChunkContentKind, &mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        let id = self.id;
-        self.decode_with_ctx(decoding_chunk(id), decoder)
-    }
-
     /// Like [`decode_with_ctx`][Chunk::decode_with_ctx], but also produces an error if the child
     /// chunks flag does not match the expected type.
-    fn decode_kind_with_ctx<F, T>(
+    fn decode_kind_with<F, T>(
         self,
-        message: impl Message,
+        name: impl Message,
         expected: ChunkContentKind,
         decoder: F,
     ) -> Result<T, ChunkError>
@@ -124,7 +112,7 @@ impl<'b> Chunk<'b> {
         F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
     {
         let pos = self.pos;
-        self.decode_with_ctx(message, |actual, cursor| {
+        self.decode_with(name, |actual, cursor| {
             // If the chunk body is empty, then it doesn't *actually* contain child chunks, so the
             // flag may be unset, but we are allowed to decode it as a chunk container.
             if actual == expected || (expected == ChunkContentKind::Chunks && cursor.is_empty()) {
@@ -139,26 +127,16 @@ impl<'b> Chunk<'b> {
         })
     }
 
-    /// Like [`decode_with`][Chunk::decode_with], but also produces an error if the child
-    /// chunks flag does not match the expected type.
-    fn decode_kind_with<F, T>(self, expected: ChunkContentKind, decoder: F) -> Result<T, ChunkError>
-    where
-        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        let id = self.id;
-        self.decode_kind_with_ctx(decoding_chunk(id), expected, decoder)
-    }
-
-    fn decode_kind<T: FromCursor<'b>>(self, expected: ChunkContentKind) -> Result<T, ChunkError> {
-        let id = self.id;
-        self.decode_kind_with_ctx(decoding_typed_chunk::<T>(id), expected, T::take_from)
-    }
-
     /// Like [`decode_kind`][Chunk::decode_kind], but stores the result in `collector`. If the
     /// `collector` is already `Some`, produces an error reporting that the chunk is duplicated.
-    fn collect_kind_with_name<F, T>(
+    ///
+    /// The provided name is used as the chunk's name.
+    ///
+    /// This helper uses named rather than full ctx because we need to reference both in
+    /// [`Duplicate`] and [`WhileDecoding`], which requires different formats than a plain context.
+    fn collect_kind_with<F, T>(
         self,
-        chunk_name: impl Message,
+        name: impl Message,
         collector: &mut Option<T>,
         expected: ChunkContentKind,
         decoder: F,
@@ -169,24 +147,12 @@ impl<'b> Chunk<'b> {
         if collector.is_some() {
             return Err(ChunkError::new(
                 ChunkErrorKind::InvalidChunkStructure,
-                Duplicate(chunk_name),
+                Duplicate(named_chunk(self.id, name)),
                 self.pos,
             ));
         }
-        *collector =
-            Some(self.decode_kind_with_ctx(WhileDecoding(chunk_name), expected, decoder)?);
+        *collector = Some(self.decode_kind_with(name, expected, decoder)?);
         Ok(())
-    }
-
-    /// Like [`decode_kind`][Chunk::decode_kind], but stores the result in `collector`. If the
-    /// `collector` is already `Some`, produces an error reporting that the chunk is duplicated.
-    fn collect_kind<T: FromCursor<'b>>(
-        self,
-        collector: &mut Option<T>,
-        expected: ChunkContentKind,
-    ) -> Result<(), ChunkError> {
-        let id = self.id;
-        self.collect_kind_with_name(typed_chunk::<T>(id), collector, expected, T::take_from)
     }
 
     /// Like [`decode_kind`][Chunk::decode_kind], but also checks that the current chunk has the
@@ -197,37 +163,10 @@ impl<'b> Chunk<'b> {
         kind: ChunkContentKind,
     ) -> Result<T, ChunkError> {
         if self.id == id {
-            self.decode_kind(kind)
+            self.decode_kind_with(T::describe(), kind, T::take_from)
         } else {
             Err(self.expected(typed_chunk::<T>(id)))
         }
-    }
-
-    /// Ensures the the chunk's content is data or mini chunks, and if so applies a `decoder`
-    /// function to it, otherwise produces an
-    /// [`InvaldChunkStructure`][ChunkErrorKind::InvalidChunkStructure] error.
-    ///
-    /// A context will be added naming the ID of the chunk being decoded.
-    ///
-    /// The `decoder` function must use the entire chunk body, or else a
-    /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
-    pub fn decode_data_with<F, T>(self, decoder: F) -> Result<T, ChunkError>
-    where
-        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        self.decode_kind_with(ChunkContentKind::Data, decoder)
-    }
-
-    /// Like [`decode_data_with`][Chunk::decode_data_with] but with custom context.
-    pub fn decode_data_with_ctx<F, T>(
-        self,
-        context: impl Message,
-        decoder: F,
-    ) -> Result<T, ChunkError>
-    where
-        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        self.decode_kind_with_ctx(context, ChunkContentKind::Data, decoder)
     }
 
     /// Ensures the the chunk's content is data or mini chunks, and if so, decodes it as `T`,
@@ -238,7 +177,22 @@ impl<'b> Chunk<'b> {
     /// The [`FromCursor`] must use the entire chunk body, or else a
     /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
     pub fn decode_data<T: FromCursor<'b>>(self) -> Result<T, ChunkError> {
-        self.decode_kind(ChunkContentKind::Data)
+        self.decode_data_with(T::describe(), T::take_from)
+    }
+
+    /// Ensures the the chunk's content is data or mini chunks, and if so applies a `decoder`
+    /// function to it, otherwise produces an
+    /// [`InvaldChunkStructure`][ChunkErrorKind::InvalidChunkStructure] error.
+    ///
+    /// A context will be added with the ID of the chunk being decoded and the provided chunk name.
+    ///
+    /// The `decoder` function must use the entire chunk body, or else a
+    /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
+    pub fn decode_data_with<F, T>(self, name: impl Message, decoder: F) -> Result<T, ChunkError>
+    where
+        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
+    {
+        self.decode_kind_with(name, ChunkContentKind::Data, decoder)
     }
 
     /// Like [`decode_data`][Chunk::decode_data], but also checks that the current chunk has the
@@ -253,48 +207,21 @@ impl<'b> Chunk<'b> {
         self,
         collector: &mut Option<T>,
     ) -> Result<(), ChunkError> {
-        self.collect_kind(collector, ChunkContentKind::Data)
+        self.collect_data_with(T::describe(), collector, T::take_from)
     }
 
-    /// Like [`collect_data`][Chunk::collect_data], but with a custom chunk name and custom
-    /// decoder.
-    pub fn collect_data_with_name<F, T>(
+    /// Like [`collect_data`][Chunk::collect_data], but with a custom name for the chunk rather than
+    /// the type name and custom decoder.
+    pub fn collect_data_with<F, T>(
         self,
-        chunk_name: impl Message,
+        name: impl Message,
         collector: &mut Option<T>,
         decoder: F,
     ) -> Result<(), ChunkError>
     where
         F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
     {
-        self.collect_kind_with_name(chunk_name, collector, ChunkContentKind::Data, decoder)
-    }
-
-    /// Ensures the the chunk's content is child chunkd, and if so applies a `decoder` function to
-    /// it, otherwise produces an [`InvaldChunkStructure`][ChunkErrorKind::InvalidChunkStructure]
-    /// error.
-    ///
-    /// A context will be added naming the ID of the chunk being decoded.
-    ///
-    /// The `decoder` function must use the entire chunk body, or else a
-    /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
-    pub fn decode_chunks_with<F, T>(self, decoder: F) -> Result<T, ChunkError>
-    where
-        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        self.decode_kind_with(ChunkContentKind::Chunks, decoder)
-    }
-
-    /// Like [`decode_chunks_with`][Chunk::decode_chunks_with] but with custom context.
-    pub fn decode_chunks_with_ctx<F, T>(
-        self,
-        context: impl Message,
-        decoder: F,
-    ) -> Result<T, ChunkError>
-    where
-        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
-    {
-        self.decode_kind_with_ctx(context, ChunkContentKind::Chunks, decoder)
+        self.collect_kind_with(name, collector, ChunkContentKind::Data, decoder)
     }
 
     /// Ensures the the chunk's content is child chunks, and if so, decodes it as `T`, otherwise
@@ -305,7 +232,23 @@ impl<'b> Chunk<'b> {
     /// The [`FromCursor`] must use the entire chunk body, or else a
     /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
     pub fn decode_chunks<T: FromCursor<'b>>(self) -> Result<T, ChunkError> {
-        self.decode_kind(ChunkContentKind::Chunks)
+        self.decode_chunks_with(T::describe(), T::take_from)
+    }
+
+    /// Ensures the the chunk's content is child chunkd, and if so applies a `decoder` function to
+    /// it, otherwise produces an [`InvaldChunkStructure`][ChunkErrorKind::InvalidChunkStructure]
+    /// error.
+    ///
+    /// A context will be added naming the ID of the chunk being decoded, with the provided name for
+    /// the chunk.
+    ///
+    /// The `decoder` function must use the entire chunk body, or else a
+    /// [`WrongDataLength`][ChunkErrorKind::WrongDataLength] error will be produced.
+    pub fn decode_chunks_with<F, T>(self, name: impl Message, decoder: F) -> Result<T, ChunkError>
+    where
+        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
+    {
+        self.decode_kind_with(name, ChunkContentKind::Chunks, decoder)
     }
 
     /// Like [`decode_chunks`][Chunk::decode_chunks], but also checks that the current chunk has the
@@ -320,21 +263,21 @@ impl<'b> Chunk<'b> {
         self,
         collector: &mut Option<T>,
     ) -> Result<(), ChunkError> {
-        self.collect_kind(collector, ChunkContentKind::Chunks)
+        self.collect_chunks_with(T::describe(), collector, T::take_from)
     }
 
     /// Like [`collect_chunks`][Chunk::collect_chunks], but with a custom chunk name and custom
     /// decoder.
-    pub fn collect_chunks_with_name<F, T>(
+    pub fn collect_chunks_with<F, T>(
         self,
-        chunk_name: impl Message,
+        name: impl Message,
         collector: &mut Option<T>,
         decoder: F,
     ) -> Result<(), ChunkError>
     where
         F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
     {
-        self.collect_kind_with_name(chunk_name, collector, ChunkContentKind::Chunks, decoder)
+        self.collect_kind_with(name, collector, ChunkContentKind::Chunks, decoder)
     }
 
     /// Wraps this chunk in additional context that will be added on error, before proceeding with
