@@ -139,6 +139,47 @@ impl<'b> FromCursor<'b> for Usize8 {
     }
 }
 
+/// A Usize packed as 16 bits on the wire.
+///
+/// This type is handy to make it explicit that a field should consume 16 bits while decoding, but
+/// that it will be used as an index, and so you want to expand it to `usize`. You can of course do
+/// this with an `as` cast from u16, like `let foo = cursor.take::<u16>()? as usize;`, but it can be
+/// clearer and simpler to write `let Usize16(foo) = cursor.take()?;` in many cases. Plus doing it
+/// this way gets you clearer error messages if decoding fails, since it will report that the type
+/// is an index-like rather than just any u16.
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
+pub struct Usize16(pub usize);
+
+impl From<usize> for Usize16 {
+    fn from(value: usize) -> Self {
+        Self(value)
+    }
+}
+
+impl From<Usize16> for usize {
+    fn from(value: Usize16) -> Self {
+        value.0
+    }
+}
+
+impl FormatDescription for Usize16 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a usize packed as a 16-bit integer"
+        } else {
+            "Usize16"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Usize16 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        let val = u16::from_le_bytes(*bytes);
+        Ok(Usize16(val.into()))
+    }
+}
+
 /// A Usize packed as 32 bits on the wire.
 ///
 /// This helper isn't that necessary on most systems, since you could just use `u32`'s
