@@ -31,7 +31,7 @@ mod wrong_data_len;
 /// rather than making a big pile of `Box<dyn Message>`es.
 #[macro_export]
 macro_rules! one_of {
-    ($message:expr) => {
+    ($message:expr $(,)?) => {
         $message
     };
     // special case for two elements to skip the comma.

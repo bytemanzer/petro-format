@@ -29,17 +29,42 @@ pub mod skeleton;
 /// An ALO model, as documented in the
 /// [Alamo Object Model Format](https://modtools.petrolution.net/file-formats/alo-model-format.html).
 ///
-/// `AloModel` is an opinionated parse of the ALO model file format, rather than a direct
-/// representation. Object connections are converted to fields in the Light/Mesh, and proxy
-/// connections are attached to the corresponding bones. Bones and objects remain independent, with
-/// meshes referencing their parent bone by index. Some mesh properties are changed from the
-/// original format, e.g. per-vertex bone mappings are squashed from [u32; 4] to [u16; 4] to
-/// prioritize compatibility with Bevy.
+/// An ALO model consists of a skeleton, to which everything else is attached, and a set of lights
+/// and meshes (objects) which are attached to particular bones. Each mesh in a model consists of a
+/// set of sub-meshes which each have a single material.
+///
+/// `AloModel` does not try to perfectly represent the full file format of an ALO file. Instead, it
+/// is intended to load the model in a state that's mostly ready to load into a game engine, with
+/// some bias towards structures that are compatible with [Bevy](https://bevy.org).
+///
+/// Major differences from the ALO file format include:
+///
+/// *   Many chunks are flattened into a single structure, e.g.
+///     [`Submesh`es][object::mesh::Submesh] in the wire format consist of a pair of
+///     chunks containing child-chunks for vertex data and materials. `petro-alo` places most of
+///     that structure directly in the `Submesh` for simplicity.
+/// *   Chunks with more than one format are unified with default or optional values, e.g.
+///     [`Bone`s][Bone] have two formats, `0x206` or `0x206` depending on whether the bone has a
+///     billboard mode. In `petro-alo`, all bones are `Bone`, with 0x205 bonees filled in with
+///     [`BillboardMode::Disable`][skeleton::BillboardMode::Disable].
+/// *   Some structural information is move into the bones and meshes. Specifically, the entire
+///     "connection" chunk is turned into fields on the objects and bones:
+///     *   [`Mesh`es][object::mesh::Mesh] and [`Light`s][object::light::Light] directly store the
+///         index of their parent bone.
+///     *   [`Proxy`][skeleton::Proxy] connection points are stored directly on the [`Bone`s][Bone].
+/// *   Some field types are adjusted to bias towards Bevy. For example, per-vertex bone indices are
+///     held as `[u16; 4]` to match the input for Bery, rather than `[u32; 4]` as stored on-disk.
+/// *   Some extra data is pre-computed, e.g. we precompute local-to-global matricies for each bone,
+///     to make it easier to compute inverse-bindposes.
 #[derive(Debug)]
 pub struct AloModel {
-    /// Skeleton which objects in the mesh attach to.
+    /// The skeleton of the model. The first bone in the vector is the root, which has no parent.
+    /// All other bones specify a parent index, which is a bone defined earlier in the vector that
+    /// they should attach to.
     pub skeleton: Vec<Bone>,
-    /// Objects (meshes and lights) which are attached to the skeleton.
+    /// Objects (meshes and lights) which make up the model. Each object is attached to exactly one
+    /// bone, which controls its transform matrix, as meshes and lights have no transform properties
+    /// on their own.
     pub objects: Vec<Object>,
 }
 

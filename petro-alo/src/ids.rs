@@ -1,6 +1,8 @@
 //! Chunk ID constants for ALO and ALA files.
 
 // ALO chunk IDs:
+
+// ALO Model Chunk IDs:
 pub const SKELETON: u32 = 0x0000_0200;
 pub const BONE_COUNT: u32 = 0x0000_0201;
 pub const BONE: u32 = 0x0000_0202;
@@ -28,6 +30,13 @@ pub const SUBMESH_VERTEX_BUF_V1: u32 = 0x0001_0005;
 pub const SUBMESH_VERTEX_BUF_V2: u32 = 0x0001_0007;
 pub const SUBMESH_ANIM_MAP: u32 = 0x0001_0006;
 pub const SUBMESH_COLLISION: u32 = 0x0000_1200;
+pub const SUBMESH_COLLISION_HEADER: u32 = 0x0000_1201;
+pub const COLLISION_HEADER_MIN: u8 = 0x00;
+pub const COLLISION_HEADER_MAX: u8 = 0x01;
+pub const COLLISION_HEADER_NODES: u8 = 0x02;
+pub const COLLISION_HEADER_PRIMS: u8 = 0x03;
+pub const SUBMESH_COLLISION_NODES: u32 = 0x0000_1202;
+pub const SUBMESH_COLLISION_MAPPING: u32 = 0x0000_1203;
 
 pub const LIGHT: u32 = 0x0000_1300;
 pub const LIGHT_NAME: u32 = 0x0000_1301;
@@ -62,7 +71,13 @@ pub const CONNECTION_DAZZLE_NAME: u8 = 0x0b;
 pub const CONNECTION_DAZZLE_HIDDEN: u8 = 0x0c;
 pub const CONNECTION_DAZZLE_BIAS: u8 = 0x0d;
 
+// ALO Particle Chunk IDs:
 pub const PARTICLES: u32 = 0x0000_0900;
+pub const PARTICLE_SYSTEM_NAME: u32 = 0x0000_0000;
+pub const PARTICLE_SYSTEM_ID: u32 = 0x0000_0001;
+pub const PARTICLE_SYSTEM_PERSIST: u32 = 0x0000_0002;
+pub const PARTICLE_EMITTERS: u32 = 0x0000_0800;
+pub const PARTICLE_EMITTER: u32 = 0x0000_0700;
 
 // ALA Chunk IDs:
 #[allow(dead_code)]

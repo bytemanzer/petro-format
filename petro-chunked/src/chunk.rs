@@ -3,7 +3,7 @@ use std::fmt;
 use crate::cursor::{Cursor, CursorPosContext as _, FromCursor};
 use crate::error::message::{
     ChunkBody, DescribeType, Duplicate, FormatDescription, Unexpected, WhileDecoding,
-    WrongChunkKind, chunk, decoding_field, named_chunk, out_of_range_int, typed_chunk,
+    WrongChunkKind, chunk, decoding_field, named_chunk, out_of_range_int,
 };
 use crate::error::{ChunkError, ChunkErrorKind, Message};
 
@@ -157,15 +157,20 @@ impl<'b> Chunk<'b> {
 
     /// Like [`decode_kind`][Chunk::decode_kind], but also checks that the current chunk has the
     /// specified id.
-    fn expect_kind<T: FromCursor<'b>>(
+    fn expect_kind_with<F, T>(
         self,
         id: u32,
+        name: impl Message,
         kind: ChunkContentKind,
-    ) -> Result<T, ChunkError> {
+        decoder: F,
+    ) -> Result<T, ChunkError>
+    where
+        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
+    {
         if self.id == id {
-            self.decode_kind_with(T::describe(), kind, T::take_from)
+            self.decode_kind_with(name, kind, decoder)
         } else {
-            Err(self.expected(typed_chunk::<T>(id)))
+            Err(self.expected(named_chunk(id, name)))
         }
     }
 
@@ -198,7 +203,20 @@ impl<'b> Chunk<'b> {
     /// Like [`decode_data`][Chunk::decode_data], but also checks that the current chunk has the
     /// specified ID before decoding.
     pub fn expect_data<T: FromCursor<'b>>(self, id: u32) -> Result<T, ChunkError> {
-        self.expect_kind(id, ChunkContentKind::Data)
+        self.expect_data_with(id, T::describe(), T::take_from)
+    }
+
+    /// Like [`expect_data`][Chunk::expect_data], but with a custom decoder.
+    pub fn expect_data_with<F, T>(
+        self,
+        id: u32,
+        name: impl Message,
+        decoder: F,
+    ) -> Result<T, ChunkError>
+    where
+        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
+    {
+        self.expect_kind_with(id, name, ChunkContentKind::Data, decoder)
     }
 
     /// Like [`decode_data`][Chunk::decode_data], but stores the result in `collector`. If the
@@ -254,7 +272,20 @@ impl<'b> Chunk<'b> {
     /// Like [`decode_chunks`][Chunk::decode_chunks], but also checks that the current chunk has the
     /// specified ID before decoding.
     pub fn expect_chunks<T: FromCursor<'b>>(self, id: u32) -> Result<T, ChunkError> {
-        self.expect_kind(id, ChunkContentKind::Chunks)
+        self.expect_chunks_with(id, T::describe(), T::take_from)
+    }
+
+    /// Like [`expect_chunks`][Chunk::expect_chunks], but with a custom decoder.
+    pub fn expect_chunks_with<F, T>(
+        self,
+        id: u32,
+        name: impl Message,
+        decoder: F,
+    ) -> Result<T, ChunkError>
+    where
+        F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
+    {
+        self.expect_kind_with(id, name, ChunkContentKind::Chunks, decoder)
     }
 
     /// Like [`decode_chunks`][Chunk::decode_chunks], but stores the result in `collector`. If the
