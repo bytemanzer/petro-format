@@ -1,11 +1,12 @@
 [package]
 name = "petro-alo"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Parser for Petroglyph ALO model/particle files and ALA animation files"
 license.workspace = true
 keywords = ["gamedev", "petroglyph", "alo+file", "ala+file"]
 categories.workspace = true
+documentation = "https://docs.rs/petro-alo"
 repository = "https://github.com/bytemanzer/petro-format"
 
 [dependencies]

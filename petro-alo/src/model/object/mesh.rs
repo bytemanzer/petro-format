@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fmt;
 use std::path::PathBuf;
+use std::range::Range;
 use std::str::FromStr;
 
 use bitflags::bitflags;
@@ -17,8 +18,8 @@ use petro_chunked::error::{
     with_unanchored_context,
 };
 use petro_chunked::minichunk::MiniChunk;
-use petro_chunked::one_of;
-use petro_chunked::wireformat::{Bool32, Usize32, VecUsize32};
+use petro_chunked::wireformat::{Bool32, Usize16, Usize32, VecUsize32};
+use petro_chunked::{mini_chunk_map, one_of};
 
 use crate::context::{
     DecodingPrimitive, DecodingShaderParam, DecodingSubmesh, DecodingVertex,
@@ -27,15 +28,26 @@ use crate::context::{
 use crate::ids;
 
 /// A mesh in an ALO model.
+///
+/// Meshes may consist of multiple "submeshes" which each have their own material, though in
+/// practice, most meshes have exactly one submesh.
 #[derive(Debug)]
 pub struct Mesh {
-    /// Name of this mesh. If the mesh is an ALT or LOD, those are left as part of this name.
+    /// Name of this mesh.
+    ///
+    /// The mesh name may contain suffixes which are meant to control what level of detail and
+    /// alternative level it is shown at; these will be in the format `_LOD<N>` or `_ALT<N>` where
+    /// `<N>` is an integer. ALT and LOD are documented in more detail
+    /// [here](https://modtools.petrolution.net/file-formats/alo-model-format.html#mesh-lods-and-alternatives).
+    ///
+    /// Higher LOD numbers mean more detailed, while higher ALT numbers typically mean more
+    /// "damaged".
     pub name: String,
     /// Bounding box of the mesh.
     pub bounds: BoundingBox,
     /// Whether the mesh is (initially) hidden.
     pub hidden: bool,
-    /// Whether this mesh is used for collision.
+    /// Whether this mesh is used for collision. If true, the submeshes will have collision trees.
     pub collision_enabled: bool,
     /// Submeshes which make up this mesh.
     pub submeshes: Vec<Submesh>,
@@ -62,8 +74,19 @@ impl<'b> FromCursor<'b> for Mesh {
         let mut submeshes = Vec::new();
         for idx in 0..submesh_count {
             cursor.take_with_ctx(DecodingSubmesh(idx), |cursor| {
-                let submesh = cursor.take()?;
-                // TODO: Validation
+                let pos = cursor.pos();
+                let submesh: Submesh = cursor.take()?;
+                if collision_enabled != submesh.collision_tree.is_some() {
+                    return Err(ChunkError::new(
+                        ChunkErrorKind::InvalidValue,
+                        if collision_enabled {
+                            "Mesh had collision_enabled but submesh was missing collision_tree"
+                        } else {
+                            "Mesh had collision disabled but submesh had a collision_tree"
+                        },
+                        pos,
+                    ));
+                }
                 submeshes.push(submesh);
                 Ok(())
             })?;
@@ -143,10 +166,39 @@ impl<'b> FromCursor<'b> for MeshInfo {
 }
 
 /// Bounding box for a mesh.
+///
+/// This is a basic AABB. I assume, but haven't checked, that if the mesh is rotated by being
+/// attached to a bone, the bounding mox would have to rotate with it. IDK; I have no use for the
+/// mesh bounding box, it is provided for completeness.
 #[derive(Default, Debug, Copy, Clone)]
 pub struct BoundingBox {
+    /// Lower corner of the bounding box. Each of `x`, `y`, and `z` of the bounding box start will
+    /// be less than or equal to the corresponding point in `end`.
     pub start: Vec3,
+    /// Upper corner of the bounding box.
     pub end: Vec3,
+}
+
+impl BoundingBox {
+    /// Create a new BoundingBox from two vectors. Unlike the struct literal, this constructor will
+    /// flip the min and max if they are out of order.
+    pub fn new(start: Vec3, end: Vec3) -> Self {
+        let raw_start = start;
+        let raw_end = end;
+        // This min-max is probably not needed for well-formed models, but we do it to ensure
+        // maximum correctness of the output. We could alternately reject malformed bounding boxes.
+        let start = Vec3::new(
+            raw_start.x.min(raw_end.x),
+            raw_start.y.min(raw_end.y),
+            raw_start.z.min(raw_end.z),
+        );
+        let end = Vec3::new(
+            raw_start.x.max(raw_end.x),
+            raw_start.y.max(raw_end.y),
+            raw_start.z.max(raw_end.z),
+        );
+        Self { start, end }
+    }
 }
 
 impl FormatDescription for BoundingBox {
@@ -163,7 +215,7 @@ impl<'b> FromCursor<'b> for BoundingBox {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let start = cursor.take_ctx(decoding_field("start"))?;
         let end = cursor.take_ctx(decoding_field("end"))?;
-        Ok(BoundingBox { start, end })
+        Ok(BoundingBox::new(start, end))
     }
 }
 
@@ -176,13 +228,18 @@ pub struct Submesh {
     /// point to the bone_mappings vector stored here. The indices here then refer to actual bone
     /// indicies from the model's bones.
     pub bone_mappings: Vec<usize>,
-    /// Buffer of vertex indices. Each index points into all of the vertex buffers, sets of 3
-    /// vertices make a triangle.
+    /// Buffer of vertex indices. Each index here points into the vertex buffers, sets of 3
+    /// vertices here make a triangle.
     pub primitives: Vec<[u16; 3]>,
     /// Interpreted vertex format.
+    ///
+    /// ALO files store vertex formats as a string. When parsing, we lossily convert those strings
+    /// to a set of bitflags indicating which actual vertex data fields are set.
     pub vertex_format: VertexFormat,
-    /// Vertex data for this mesh.
+    /// Vertex data buffers for this mesh.
     pub vertex_data: SubmeshVertexData,
+    /// Collision tree of a Submesh.
+    pub collision_tree: Option<CollisionTree>,
 }
 
 impl FormatDescription for Submesh {
@@ -203,6 +260,7 @@ impl<'b> FromCursor<'b> for Submesh {
             primitives,
             vertex_data,
             bone_mappings,
+            collision_tree,
         } = cursor.take_chunk_children(ids::SUBMESH_DATA)?;
 
         Ok(Self {
@@ -211,6 +269,7 @@ impl<'b> FromCursor<'b> for Submesh {
             primitives,
             vertex_data,
             bone_mappings,
+            collision_tree,
         })
     }
 }
@@ -220,6 +279,7 @@ struct SubmeshData {
     primitives: Vec<[u16; 3]>,
     vertex_data: SubmeshVertexData,
     bone_mappings: Vec<usize>,
+    collision_tree: Option<CollisionTree>,
 }
 
 impl FormatDescription for SubmeshData {
@@ -246,6 +306,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
         let mut primitives = None;
         let mut vertex_data = None;
         let mut bone_mappings = None;
+        let mut collision_tree = None;
         while !cursor.is_empty() {
             let chunk: Chunk = cursor.take()?;
             match chunk.id() {
@@ -290,9 +351,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
                         Ok(mappings)
                     })?
                 }
-                ids::SUBMESH_COLLISION => {
-                    // We ignore collision for now.
-                }
+                ids::SUBMESH_COLLISION => chunk.collect_chunks(&mut collision_tree)?,
                 _ => {
                     return Err(chunk.expected(one_of!(INDEX_BUF, BUF_V1, BUF_V2, ANIM_MAP, COL)));
                 }
@@ -310,6 +369,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
             primitives,
             vertex_data,
             bone_mappings,
+            collision_tree,
         })
     }
 }
@@ -372,14 +432,38 @@ impl<'b> FromCursor<'b> for SubmeshHeader {
 }
 
 bitflags! {
-    /// Identifies which vertex fields should actually be bound.
+    /// Identifies which vertex fields in an ALO submesh are actually used, and bound.
+    ///
+    /// Only those [`SubmeshVertexData`] fields corresponding to the vertex format will be populated
+    /// when parsing.
+    ///
+    /// ALO files actually store their vertex format as a string. `petro-alo` interprets a specific
+    /// set of known vertex format strings in order to provide this vertex format flag-set.
+    /// Supported vertex format strings are:
+    /// *   `"alD3dVertN"`
+    /// *   `"alD3dVertNU2"`
+    /// *   `"alD3dVertNU2C"`
+    /// *   `"alD3dVertNU2U3U3"`
+    /// *   `"alD3dVertNU2U3U3C"`
+    /// *   `"alD3dVertRSkinNU2"`
+    /// *   `"alD3dVertB4I4NU2"`
+    /// *   `"alD3dVertRSkinNU2U3U3"`
+    /// *   `"alD3dVertB4I4NU2U3U3"`
+    /// *   `"alD3dVertGrass"` *note*: this one isn't understood yet.
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
     pub struct VertexFormat : u32 {
+        /// Mesh should bind vertex positions. Every known vertex format string includes Positions.
         const Positions = 0x01;
+        /// Mesh should bind vertex normals. Every known vertex format string includes Normals.
         const Normals = 0x02;
+        /// Mesh should bind vertex texture coordinates (UVs).
         const TexCoords = 0x04;
+        /// Mesh should bind vertex tangents and binormals. In newer engines, these are often
+        /// combined into a single 4D "bitangent" vector, though `petro-meg` does not force this.
         const TangentBinormals = 0x08;
+        /// Mesh should bind per-vertex colors.
         const Colors = 0x10;
+        /// Mesh should bind bone indices and bone weights.
         const Bones = 0x20;
     }
 }
@@ -427,7 +511,7 @@ impl FromStr for VertexFormat {
             }
             "alD3dVertGrass" => {
                 // TODO: ????? what should this do
-                VertexFormat::Positions
+                VertexFormat::all()
             }
             _ => {
                 return Err(ChunkError::new_unanchored(
@@ -457,17 +541,35 @@ impl<'b> FromCursor<'b> for VertexFormat {
     }
 }
 
-/// Contains data for each vertex in the submesh.
+/// Vertex data buffers for a [`Submesh`]. Only the buffers specified in the [`VertexFormat`] will
+/// be populated here; all others will be empty.
 #[derive(Debug, Default)]
 pub struct SubmeshVertexData {
+    /// Positions of the vertices.
     pub positions: Vec<[f32; 3]>,
+    /// Normal vectors for the vertices.
     pub normals: Vec<[f32; 3]>,
+    /// Texture coordinates for the vertices. Up to 4 distinct texture coordinates are supported,
+    /// allowing for 4 different texture layers on the same submesh with different layouts. Unclear
+    /// how many are actually used in practice; not all engines support this many tex coords.
     pub tex_coords: [Vec<[f32; 2]>; 4],
+    /// Tangent vectors for the vertices.
     pub tangents: Vec<[f32; 3]>,
+    /// Binormal vectors for the vertices.
     pub binormals: Vec<[f32; 3]>,
+    /// RGBA colors per vertex.
     pub colors: Vec<[f32; 4]>,
-    /// Indexes into the bone_mappings array.
+    /// Indexes into the `bone_mappings` veector of the submesh, which identify which bones each
+    /// vertex is associated with.
+    ///
+    /// Note: in the on-disk format of ALO files, these are 32 bits, but the file format only
+    /// supports up to 24 bone mappings, according to [this
+    /// documentation](https://modtools.petrolution.net/file-formats/alo-model-format.html#sub-mesh-data),
+    /// so `u16` is plenty. The real reason we squash down to `u16` though is that Bevy uses `u16`
+    /// for its bone mappings, so this allows the data to be injected into a Bevy mesh without
+    /// copying or reallocating.
     pub bone_indices: Vec<[u16; 4]>,
+    /// Weight for how strongly each vertex should follow each of its four bones.
     pub bone_weights: Vec<[f32; 4]>,
 }
 
@@ -777,4 +879,166 @@ impl<'b, T: FromCursor<'b> + 'static> FromCursor<'b> for ShaderParamChunk<T> {
 // type for ShaderParamChunk.
 fn shader_param<T: DescribeType + 'static>(chunk_id: u32) -> impl Message {
     typed_chunk::<ShaderParamChunk<T>>(chunk_id)
+}
+
+/// A Collision tree is a structure intended to allow fast collision checking using integer
+/// comparisions. It is documented in the [sub-mesh
+/// data](https://modtools.petrolution.net/file-formats/alo-model-format.html#sub-mesh-data) section
+/// of the ALO format documentation.
+///
+/// Even with the documentation, it's not immediately clear to me how exactly you would use this
+/// thing. I assume you would transform a point to be checked into local space of the model, then
+/// start from the collision bounding box and work your way down the tree. At each layer of the
+/// tree, I guess you transform the float point into integer local space of the node and then check
+/// it against the bounding boxes of the two children.
+///
+/// Some things that aren't super clear to me:
+///
+/// *   Do I treat the integers as section numbers or as fence-posts? The doc says that (0, 255)
+///     means the same box as the parent, which implies that the bounds are fence-post numbers:
+///     ```text
+///     |---|---| ... |---|
+///     0   1   2    254 255
+///     ```
+///     Though I think that makes the float normalization a bit more complicated? Because if you
+///     just do `(v - start) / (end - start)` and then truncate, that means that numbers larger than
+///     `end` end up being included in the bound. `round` nearest has a similar problem, you get
+///     half a range outside on both start and end. The most consistent way I can think of would be
+///     to use `floor` when comparing against start and `ceil` when comparing against end, but that
+///     would seem to cause extra floating-point ops, and avoidning extra floating point ops seems
+///     to be the whole point of this tree.
+///
+///     If we instead treat the bounds as fence segment numbers:
+///     ```text
+///     |-0-|-1-|-2-| ... |254|255|
+///     ```
+///     then a simple normalization `(v - start) / (end  - start)` with truncation or floor (they
+///     should be equivalent as long as `start < end`) would get you the correct bucket. But then
+///     it's a bit less clear how you map from parent boxes to children. If I say the child is
+///     10-187, does that mean I take the lower-bound of box 10 and the upper bound of box 187 or
+///     what? I think that's the only way for that to work while maintaining the rule that 255 end
+///     means the same as the parent box. This child scheme would also have the nice side effect
+///     that 0..0 and 255..255 (and any single value range for that matter) is still a valid,
+///     non-empty child box. However, this scheme also means that if one child ends at 10 and the
+///     other child starts at 10, those ranges overlap by one box.
+///
+///     Perhaps testing different visualizations of the collision tree using different alternative
+///     assumptions would make it clearer what is actually being used.
+/// *   Are the bounds inclusive or exclusive? Like if a box is (10, 20) and after whatever
+///     normalization scheme I choose I get 10, does that count as inside the box? What about 20?
+/// *   Is this still actually faster than just doing floating point comparisons? A log tree is a
+///     nice theoretical speedup, but it also creates a lot of branches. Is it really better to
+///     spend time converting to integers at each tree level before doing comparsions, or on modern
+///     float hardware and with CPU SIMD, is it faster to just use float or even skip the tree
+///     entirely?
+#[derive(Debug)]
+pub struct CollisionTree {
+    /// Bounding box of the root of the collision tree. The bounds of the root tree node are
+    /// relative to this box.
+    pub collision_bounds: BoundingBox,
+    /// A vector of collision tree nodes. The first node is the root of the collision tree, its box
+    /// is relative to `collision_bounds`. Every child below that is sized relative to its parent.
+    pub nodes: Vec<Node>,
+    /// A vector of triangle indices which will be referenced from the collision tree nodes. These
+    /// indices refer to triangles defined in [`Submesh::primitives`].
+    pub triangle_mapping: Vec<usize>,
+}
+
+impl FormatDescription for CollisionTree {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a collision tree"
+        } else {
+            "CollisionTree"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for CollisionTree {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let header: CollisionHeader = cursor.take_chunk_data(ids::SUBMESH_COLLISION_HEADER)?;
+        todo!()
+    }
+}
+
+mini_chunk_map! {
+    struct CollisionHeader {
+        collision_box_min: required(ids::COLLISION_HEADER_MIN) Vec3,
+        collision_box_max: required(ids::COLLISION_HEADER_MAX) Vec3,
+        num_nodes: required(ids::COLLISION_HEADER_NODES) usize as Usize32,
+        num_primitives: required(ids::COLLISION_HEADER_PRIMS) usize as Usize32,
+    }
+}
+
+/// A node within the collision tree.
+#[derive(Debug, Copy, Clone)]
+pub struct Node {
+    /// Minimum coordinates of the node relative to its parent's bounds.
+    pub min: [u8; 3],
+    /// Maximum coordinates of the node relative to its parent's bounds.
+    pub max: [u8; 3],
+    /// Link to either the child nodes or the triangles this box encloses, if it is a leaf.
+    pub link: NodeLink,
+}
+
+impl FormatDescription for Node {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a collision tree node"
+        } else {
+            "Node"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for Node {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let [minx, miny, minz]: [u8; 3] = cursor.take_ctx(decoding_field("min"))?;
+        let [maxx, maxy, maxz]: [u8; 3] = cursor.take_ctx(decoding_field("min"))?;
+        // This min-max is probably not needed for well-formed models, but we do it to ensure
+        // maximum correctness of the output. We could alternately reject malformed bounding boxes.
+        let min = [minx.min(maxx), miny.min(maxy), minz.min(maxz)];
+        let max = [minx.max(maxx), miny.max(maxy), minz.max(maxz)];
+        let link = cursor.take_ctx(decoding_field("link"))?;
+        Ok(Node { min, max, link })
+    }
+}
+
+/// Link from a collision tree node referencing either the child nodes or the triangles included in
+/// that node.
+#[derive(Debug, Copy, Clone)]
+pub enum NodeLink {
+    /// The node is a non-leaf, with two children. The first child is at the provided index. The
+    /// second child is index + 1.
+    Children(usize),
+    /// The node is a leaf, which refers to a range of triangles from the
+    /// [`CollisionTree::triangle_mapping`].
+    Triangles(Range<usize>),
+}
+
+impl FormatDescription for NodeLink {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a link to child collision nodes or contained triangles"
+        } else {
+            "NodeLink"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for NodeLink {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let Usize16(num_primitives) = cursor.take_ctx(decoding_field("num_primitives"))?;
+        let Usize16(offset) = cursor.take_ctx(decoding_field("offset"))?;
+        if num_primitives == 0 {
+            Ok(NodeLink::Children(offset))
+        } else {
+            // We're using the new range types so we use struct syntax instead of the range
+            // operator.
+            Ok(NodeLink::Triangles(Range {
+                start: offset,
+                end: offset + num_primitives,
+            }))
+        }
+    }
 }

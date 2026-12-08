@@ -98,18 +98,22 @@ impl<'b> FromCursor<'b> for SkeletonHeader {
     }
 }
 
-/// A bone in an ALO file.
+/// A bone in an ALO model.
+///
+/// Bones define the structure of the model, as [`Mesh`es][crate::model::object::mesh::Mesh] and
+/// [`Light`s][crate::model::object::light::Light] have no transform properties of their own.
 #[derive(Debug)]
 pub struct Bone {
     /// Name of the bone.
     pub name: String,
     /// Index of the parent bone, if any.
     ///
-    /// Every bone other than the first (root) will have a parent.
+    /// Every bone other than the first (root) will have a parent, and that parent will be at a
+    /// lower index than the index of the child bone.
     pub parent: Option<usize>,
-    /// Whether things attached to the bone are visible.
+    /// Whether things attached to the bone are visible initially.
     pub visible: bool,
-    /// TODO: figure out how to interpet the billboard flags.
+    /// Billboard mode of this bone.
     pub billboard: BillboardMode,
     /// Matrix which transforms from this bone to the parent bone.
     pub local_to_parent: Mat4,
@@ -262,20 +266,36 @@ impl<'b> FromCursor<'b> for BoneDataV2 {
     }
 }
 
-/// A proxy object that gets loaded and automatically attached to a bone.
+/// A `Proxy` is an extra model that is automatically loaded and attached to a [`Bone`].
 #[derive(Debug)]
 pub struct Proxy {
-    /// Name of the proxy object to attach. If this proxy has an ALT level, that will appear as part
-    /// of the name.
+    /// Name of the proxy object to attach.
+    ///
+    /// Proxy objects can use "alternatives", where they are only visible when the model is set to a
+    /// particular alternative level. Proxy alternatives are documented
+    /// [here](https://modtools.petrolution.net/file-formats/alo-model-format.html#proxy-alternatives).
+    ///
+    /// Basically a proxy name may have a suffix like `_ALT<N>` where `<N>` is an integer. This
+    /// means that the proxy should only be shown when the model is placed in that alt level. This
+    /// is typically used for things like smoke particle effects which are shown when the model is
+    /// damaged, with higher alt numbers meaning more damage.
     pub name: String,
     /// Whether this proxy is initially hidden.
     pub hidden: bool,
     /// For an ALT proxy, don't make the proxy visible when the alt-level changes to the target alt
-    /// by decreasing.
+    /// by decreasing. This is often used for damage explosion effects; the explosion for damage
+    /// level 2 should happen once when the object is damaged from alternate level 1 to alternate
+    /// level 2, but you don't want it to explode again when repairing from alternate level 3 to 2.
     pub alt_decrease_stay_hidden: bool,
 }
 
 /// How a bone should apply billboarding.
+///
+/// The billboard modes are described in more detail
+/// [here](https://modtools.petrolution.net/articles/understanding-billboarding.html).
+///
+/// Note that the axes are in the terminology/format used in the ALO file. Your engine may swap or
+/// invert one or more of these axes.
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
 pub enum BillboardMode {
     /// No billboarding.
