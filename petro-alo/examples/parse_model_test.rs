@@ -94,8 +94,15 @@ fn show_proxies(proxies: &[Proxy], indent: Indent) {
 fn show_dazzles(dazzles: &[petro_alo::model::skeleton::Dazzle], indent: Indent) {
     for dazzle in dazzles {
         println!(
-            "{indent}Dazzle: {}, color={:?}, radius={}, tex={:?}, hidden={}",
-            dazzle.name, dazzle.color, dazzle.radius, dazzle.texture, dazzle.hidden
+            "{indent}Dazzle: {}, color={:?}, radius={}, tex={:?} ({}/{}), display={:?}, hidden={}",
+            dazzle.name,
+            dazzle.color,
+            dazzle.radius,
+            dazzle.texture,
+            dazzle.tile_idx,
+            dazzle.num_tiles,
+            dazzle.display,
+            dazzle.hidden
         );
     }
 }

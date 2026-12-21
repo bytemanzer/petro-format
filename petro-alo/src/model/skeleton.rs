@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, UVec2, Vec3};
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
@@ -298,24 +298,37 @@ pub struct Dazzle {
     pub color: [f32; 3],
     /// Texture used to render the dazzle sprite.
     pub texture: PathBuf,
-    /// Number of slots along each axis of the square texture grid (`tex_size * tex_size` total
-    /// slots).
-    pub tex_size: u32,
-    /// Horizontal slot index within the `tex_size * tex_size` texture grid.
-    pub tex_x: u32,
-    /// Vertical slot index within the `tex_size * tex_size` texture grid.
-    pub tex_y: u32,
-    /// Blink frequency in cycles per second (`0.0` means always shown at full visibility).
-    pub frequency: f32,
-    /// Blink phase offset in `0.0..=1.0`.
-    pub phase: f32,
-    /// Point in each blink phase (`0.0..=1.0`) after which the dazzle is hidden until the next
-    /// cycle. Defaults to `1.0` when omitted in the file.
-    pub bias: f32,
+    /// Number of tiles along each axis of the square texture grid (`num_tiles * num_tiles` total
+    /// tiles).
+    pub num_tiles: u32,
+    /// 2D `(x, y)` tile coordinates within the `num_tiles * num_tiles` texture grid.
+    pub tile_idx: UVec2,
+    /// Periodic blink or steady visibility behavior of the dazzle.
+    pub display: DazzleDisplay,
     /// Whether this dazzle is only shown during in-game night time.
     pub night_only: bool,
     /// Whether this dazzle is initially hidden.
     pub hidden: bool,
+}
+
+/// Periodic visibility behavior of a [`Dazzle`].
+#[derive(Debug, Default, Copy, Clone, PartialEq)]
+pub enum DazzleDisplay {
+    /// Always shown at 100% visibility (corresponds to `frequency == 0.0` in the file).
+    #[default]
+    Steady,
+    /// Blinking visibility following a gated sine wave over game time `t` (in seconds):
+    /// `sin(a * pi)` when `a <= bias`, or `0.0` otherwise, where
+    /// `a = (t * frequency + phase).rem_euclid(1.0)`.
+    Sinusoidal {
+        /// Blink frequency in cycles per second.
+        frequency: f32,
+        /// Blink phase offset in `0.0..=1.0`.
+        phase: f32,
+        /// Point in each blink phase (`0.0..=1.0`) after which the dazzle is hidden until the next
+        /// cycle. Defaults to `1.0` when omitted in the file.
+        bias: f32,
+    },
 }
 
 /// How a bone should apply billboarding.

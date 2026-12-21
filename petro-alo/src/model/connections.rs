@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use glam::Vec3;
+use glam::{UVec2, Vec3};
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::FormatDescription;
@@ -10,7 +10,7 @@ use petro_chunked::wireformat::{Bool32, Usize32};
 
 use crate::context::DecodingConnection;
 use crate::ids;
-use crate::model::skeleton::{Dazzle, Proxy};
+use crate::model::skeleton::{Dazzle, DazzleDisplay, Proxy};
 
 /// Connections found in the ALO file.
 pub(crate) struct Connections {
@@ -89,10 +89,10 @@ mini_chunk_map! {
         pub(crate) color: required(ids::CONNECTION_DAZZLE_COLOR) [f32; 3],
         pub(crate) position: required(ids::CONNECTION_DAZZLE_POSITION) Vec3,
         pub(crate) radius: required(ids::CONNECTION_DAZZLE_RADIUS) f32,
-        pub(crate) tex_x: required(ids::CONNECTION_DAZZLE_TEX_X) u32,
-        pub(crate) tex_y: required(ids::CONNECTION_DAZZLE_TEX_Y) u32,
+        pub(crate) tile_x: required(ids::CONNECTION_DAZZLE_TILE_X) u32,
+        pub(crate) tile_y: required(ids::CONNECTION_DAZZLE_TILE_Y) u32,
         pub(crate) texture: required(ids::CONNECTION_DAZZLE_TEXTURE) PathBuf,
-        pub(crate) tex_size: required(ids::CONNECTION_DAZZLE_TEX_SIZE) u32,
+        pub(crate) num_tiles: required(ids::CONNECTION_DAZZLE_NUM_TILES) u32,
         pub(crate) frequency: required(ids::CONNECTION_DAZZLE_FREQUENCY) f32,
         pub(crate) phase: required(ids::CONNECTION_DAZZLE_PHASE) f32,
         pub(crate) night_only: required(ids::CONNECTION_DAZZLE_NIGHT_ONLY) bool as Bool32,
@@ -119,10 +119,10 @@ impl From<DazzleConnection> for Dazzle {
             color,
             position,
             radius,
-            tex_x,
-            tex_y,
+            tile_x,
+            tile_y,
             texture,
-            tex_size,
+            num_tiles,
             frequency,
             phase,
             night_only,
@@ -132,18 +132,24 @@ impl From<DazzleConnection> for Dazzle {
             ..
         }: DazzleConnection,
     ) -> Self {
+        let display = if frequency == 0.0 {
+            DazzleDisplay::Steady
+        } else {
+            DazzleDisplay::Sinusoidal {
+                frequency,
+                phase,
+                bias: bias.unwrap_or(1.0),
+            }
+        };
         Self {
             name,
             position,
             radius,
             color,
             texture,
-            tex_size,
-            tex_x,
-            tex_y,
-            frequency,
-            phase,
-            bias: bias.unwrap_or(1.0),
+            num_tiles,
+            tile_idx: UVec2::new(tile_x, tile_y),
+            display,
             night_only,
             hidden,
         }

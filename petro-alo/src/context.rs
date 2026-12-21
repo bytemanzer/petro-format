@@ -54,19 +54,6 @@ impl Display for ValidatingSubmesh {
     }
 }
 
-/// Context message for validating the object connection at the specified index.
-#[derive(Debug)]
-pub(crate) struct ValidatingObjectConnection(
-    /// Index of the object connection being validated.
-    pub usize,
-);
-
-impl Display for ValidatingObjectConnection {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "while validating object connection {}", self.0)
-    }
-}
-
 /// Context message for validating the bone indices on a particular vertex.
 #[derive(Debug)]
 pub(crate) struct ValidatingVertexBoneIdx(
@@ -80,30 +67,34 @@ impl Display for ValidatingVertexBoneIdx {
     }
 }
 
-/// Context message for validating the object connection at the specified index.
+/// Context message for validating a connection at the specified index.
 #[derive(Debug)]
-pub(crate) struct ValidatingProxyConnection(
-    /// Index of the proxy connection being validated.
-    pub usize,
-);
+pub(crate) struct ValidatingConnection {
+    /// Which kind of connection is being validated.
+    kind: ConnectionKind,
+    /// Index of the connection being validated.
+    idx: usize,
+}
 
-impl Display for ValidatingProxyConnection {
+impl Display for ValidatingConnection {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "while validating proxy connection {}", self.0)
+        write!(f, "while validating {} connection {}", self.kind, self.idx)
     }
 }
 
-/// Context message for validating the dazzle connection at the specified index.
-#[derive(Debug)]
-pub(crate) struct ValidatingDazzleConnection(
-    /// Index of the dazzle connection being validated.
-    pub usize,
-);
+/// Create context for validating the nth object connection.
+pub(crate) fn validating_object_connection(idx: usize) -> ValidatingConnection {
+    ValidatingConnection { kind: ConnectionKind::Object, idx }
+}
 
-impl Display for ValidatingDazzleConnection {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "while validating dazzle connection {}", self.0)
-    }
+/// Create context for validating the nth proxy connection.
+pub(crate) fn validating_proxy_connection(idx: usize) -> ValidatingConnection {
+    ValidatingConnection { kind: ConnectionKind::Proxy, idx }
+}
+
+/// Create context for validating the nth dazzle connection.
+pub(crate) fn validating_dazzle_connection(idx: usize) -> ValidatingConnection {
+    ValidatingConnection { kind: ConnectionKind::Dazzle, idx }
 }
 
 /// Context message saying the bone index being decoded.
