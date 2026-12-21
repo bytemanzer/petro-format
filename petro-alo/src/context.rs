@@ -192,3 +192,16 @@ impl Display for DecodingConnection {
         write!(f, "while decoding {} connection {}", self.0, self.1)
     }
 }
+
+/// Context message for validating connections on the nth particle emitter.
+#[derive(Debug)]
+pub(crate) struct ValidatingEmitter(
+    /// Index of the emitter being validated.
+    pub usize,
+);
+
+impl Display for ValidatingEmitter {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while validating emitter {}", self.0)
+    }
+}

@@ -11,6 +11,7 @@ use petro_alo::model::object::Object;
 use petro_alo::model::object::light::Light;
 use petro_alo::model::object::mesh::{Mesh, Shader, ShaderParam};
 use petro_alo::model::skeleton::{Bone, Proxy};
+use petro_alo::particles::AloParticles;
 
 #[derive(Parser)]
 struct Args {
@@ -38,8 +39,8 @@ fn main() {
             AloFile::Model(ref model) => {
                 show_model(model, &mut shaders, &mut params, Indent::new(4))
             }
-            AloFile::Particles(_) => {
-                println!("    Unknown Particle System");
+            AloFile::Particles(ref particles) => {
+                show_particles(particles, Indent::new(4));
             }
         }
     }
@@ -63,6 +64,24 @@ fn show_model(
     show_bones(&model.skeleton, None, indent.bump());
     println!("{indent}Objects:");
     show_objects(&model.objects, &model.skeleton, shaders, params, indent.bump());
+}
+
+fn show_particles(particles: &AloParticles, indent: Indent) {
+    println!(
+        "{indent}Particle System {} (id={}, persist={}):",
+        particles.name, particles.id, particles.persist
+    );
+    let indent = indent.bump();
+    for (idx, emitter) in particles.emitters.iter().enumerate() {
+        println!(
+            "{indent}Emitter {idx: >2} ({}): blend={:?} prim={:?} tex={:?} lifetime={}s",
+            emitter.name,
+            emitter.blend_mode,
+            emitter.primitive_type,
+            emitter.color_texture,
+            emitter.lifetime,
+        );
+    }
 }
 
 fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
