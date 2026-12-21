@@ -76,6 +76,7 @@ fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
                 bone.local_to_global.w_axis.xyz()
             );
             show_proxies(&bone.proxies, indent.bump());
+            show_dazzles(&bone.dazzles, indent.bump());
             show_bones(bones, Some(idx), indent.bump());
         }
     }
@@ -86,6 +87,15 @@ fn show_proxies(proxies: &[Proxy], indent: Indent) {
         println!(
             "{indent}Attached: {}, hidden={}, adsh={}",
             proxy.name, proxy.hidden, proxy.alt_decrease_stay_hidden
+        );
+    }
+}
+
+fn show_dazzles(dazzles: &[petro_alo::model::skeleton::Dazzle], indent: Indent) {
+    for dazzle in dazzles {
+        println!(
+            "{indent}Dazzle: {}, color={:?}, radius={}, tex={:?}, hidden={}",
+            dazzle.name, dazzle.color, dazzle.radius, dazzle.texture, dazzle.hidden
         );
     }
 }

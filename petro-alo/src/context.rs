@@ -93,6 +93,19 @@ impl Display for ValidatingProxyConnection {
     }
 }
 
+/// Context message for validating the dazzle connection at the specified index.
+#[derive(Debug)]
+pub(crate) struct ValidatingDazzleConnection(
+    /// Index of the dazzle connection being validated.
+    pub usize,
+);
+
+impl Display for ValidatingDazzleConnection {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while validating dazzle connection {}", self.0)
+    }
+}
+
 /// Context message saying the bone index being decoded.
 #[derive(Debug)]
 pub(crate) struct DecodingBone(

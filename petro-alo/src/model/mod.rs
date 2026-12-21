@@ -12,11 +12,11 @@ use petro_chunked::one_of;
 use tracing::warn;
 
 use crate::context::{
-    ValidatingObjectConnection, ValidatingProxyConnection, ValidatingSubmesh, decoding_light,
-    decoding_mesh,
+    ValidatingDazzleConnection, ValidatingObjectConnection, ValidatingProxyConnection,
+    ValidatingSubmesh, decoding_light, decoding_mesh,
 };
 use crate::ids;
-use crate::model::connections::{Connections, ObjectConnection, ProxyConnection};
+use crate::model::connections::{Connections, DazzleConnection, ObjectConnection, ProxyConnection};
 use crate::model::object::Object;
 use crate::model::object::light::Light;
 use crate::model::object::mesh::Mesh;
@@ -162,11 +162,15 @@ fn validate_and_apply_connections(
     objects: &mut [Object],
 ) -> Result<(), ChunkError> {
     with_unanchored_context("while validating and applying connections", || {
-        if connections.objects.is_empty() && connections.proxies.is_empty() {
+        if connections.objects.is_empty()
+            && connections.proxies.is_empty()
+            && connections.dazzles.is_empty()
+        {
             return Ok(());
         }
         attach_objects(&connections.objects, skeleton, objects)?;
         attach_proxies(connections.proxies, skeleton)?;
+        attach_dazzles(connections.dazzles, skeleton)?;
         Ok(())
     })
 }
@@ -251,4 +255,180 @@ fn attach_proxies(proxies: Vec<ProxyConnection>, skeleton: &mut [Bone]) -> Resul
         bone.proxies.push(proxy_conn.into());
         Ok(())
     })
+}
+
+/// Attach dazzles to the corresponding bones in the skeleton.
+fn attach_dazzles(dazzles: Vec<DazzleConnection>, skeleton: &mut [Bone]) -> Result<(), ChunkError> {
+    for_each_unanchored_ctx(dazzles, ValidatingDazzleConnection, |dazzle_conn| {
+        let bone = match skeleton.get_mut(dazzle_conn.bone) {
+            Some(bone) => bone,
+            None => {
+                return Err(ChunkError::new_unanchored(
+                    ChunkErrorKind::InvalidValue,
+                    format!(
+                        "dazzle connection refers to bone {} but the skeleton only defines {} bones",
+                        dazzle_conn.bone,
+                        skeleton.len(),
+                    ),
+                ));
+            }
+        };
+        bone.dazzles.push(dazzle_conn.into());
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use glam::Vec3;
+
+    use super::*;
+
+    fn chunk_data(id: u32, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + payload.len());
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn chunk_children(id: u32, children: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + children.len());
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&((children.len() as u32) | 0x8000_0000).to_le_bytes());
+        out.extend_from_slice(children);
+        out
+    }
+
+    fn mini(id: u8, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(2 + payload.len());
+        out.push(id);
+        out.push(payload.len() as u8);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn build_single_bone_skeleton() -> Vec<u8> {
+        let mut header = Vec::with_capacity(128);
+        header.extend_from_slice(&1u32.to_le_bytes());
+        header.resize(128, 0);
+
+        let mut bone_v2 = Vec::with_capacity(60);
+        bone_v2.extend_from_slice(&u32::MAX.to_le_bytes()); // parent = None
+        bone_v2.extend_from_slice(&1u32.to_le_bytes()); // visible = true
+        bone_v2.extend_from_slice(&0u32.to_le_bytes()); // billboard = Disable
+        // Identity 3x4 row matrix:
+        for row in [
+            [1.0f32, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ] {
+            for v in row {
+                bone_v2.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+
+        let mut bone_children = Vec::new();
+        bone_children.extend(chunk_data(ids::BONE_NAME, b"Root\0"));
+        bone_children.extend(chunk_data(ids::BONE_V2, &bone_v2));
+
+        let mut skel_children = Vec::new();
+        skel_children.extend(chunk_data(ids::BONE_COUNT, &header));
+        skel_children.extend(chunk_children(ids::BONE, &bone_children));
+        chunk_children(ids::SKELETON, &skel_children)
+    }
+
+    fn build_dazzle_chunk(bone: u32, name: &str, bias: Option<f32>) -> Vec<u8> {
+        let mut body = Vec::new();
+        let mut color = Vec::with_capacity(12);
+        for c in [1.0f32, 0.25, 0.5] {
+            color.extend_from_slice(&c.to_le_bytes());
+        }
+        let mut pos = Vec::with_capacity(12);
+        for p in [2.0f32, 3.0, 4.0] {
+            pos.extend_from_slice(&p.to_le_bytes());
+        }
+        body.extend(mini(ids::CONNECTION_DAZZLE_COLOR, &color));
+        body.extend(mini(ids::CONNECTION_DAZZLE_POSITION, &pos));
+        body.extend(mini(ids::CONNECTION_DAZZLE_RADIUS, &1.5f32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_TEX_X, &1u32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_TEX_Y, &2u32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_TEX_SIZE, &4u32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_TEXTURE, b"dazzle_master.tga\0"));
+        body.extend(mini(ids::CONNECTION_DAZZLE_FREQUENCY, &2.5f32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_PHASE, &0.25f32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_NIGHT_ONLY, &1u32.to_le_bytes()));
+        body.extend(mini(ids::CONNECTION_DAZZLE_BONE, &bone.to_le_bytes()));
+        let mut cname = name.as_bytes().to_vec();
+        cname.push(0);
+        body.extend(mini(ids::CONNECTION_DAZZLE_NAME, &cname));
+        body.extend(mini(ids::CONNECTION_DAZZLE_HIDDEN, &0u32.to_le_bytes()));
+        if let Some(b) = bias {
+            body.extend(mini(ids::CONNECTION_DAZZLE_BIAS, &b.to_le_bytes()));
+        }
+        chunk_data(ids::CONNECTION_DAZZLE, &body)
+    }
+
+    #[test]
+    fn attaches_dazzles_to_skeleton_bones() {
+        let mut file = build_single_bone_skeleton();
+
+        let mut counts = Vec::new();
+        counts.extend(mini(ids::CONNECTION_COUNT_OBJECT, &0u32.to_le_bytes()));
+        counts.extend(mini(ids::CONNECTION_COUNT_PROXY, &0u32.to_le_bytes()));
+        counts.extend(mini(ids::CONNECTION_COUNT_DAZZLE, &2u32.to_le_bytes()));
+
+        let mut conn_children = Vec::new();
+        conn_children.extend(chunk_data(ids::CONNECTION_COUNT, &counts));
+        conn_children.extend(build_dazzle_chunk(0, "FC_NavLight", Some(0.4)));
+        conn_children.extend(build_dazzle_chunk(0, "SteadyBeacon", None));
+        file.extend(chunk_children(ids::CONNECTION, &conn_children));
+
+        let model = AloModel::parse(&file).unwrap();
+        assert_eq!(model.skeleton.len(), 1);
+        assert_eq!(model.skeleton[0].dazzles.len(), 2);
+
+        let d0 = &model.skeleton[0].dazzles[0];
+        assert_eq!(d0.name, "FC_NavLight");
+        assert_eq!(d0.color, [1.0, 0.25, 0.5]);
+        assert_eq!(d0.position, Vec3::new(2.0, 3.0, 4.0));
+        assert_eq!(d0.radius, 1.5);
+        assert_eq!(d0.texture, PathBuf::from("dazzle_master.tga"));
+        assert_eq!(d0.tex_size, 4);
+        assert_eq!(d0.tex_x, 1);
+        assert_eq!(d0.tex_y, 2);
+        assert_eq!(d0.frequency, 2.5);
+        assert_eq!(d0.phase, 0.25);
+        assert_eq!(d0.bias, 0.4);
+        assert!(d0.night_only);
+        assert!(!d0.hidden);
+
+        let d1 = &model.skeleton[0].dazzles[1];
+        assert_eq!(d1.name, "SteadyBeacon");
+        assert_eq!(d1.bias, 1.0);
+    }
+
+    #[test]
+    fn rejects_dazzle_with_out_of_range_bone() {
+        let mut file = build_single_bone_skeleton();
+
+        let mut counts = Vec::new();
+        counts.extend(mini(ids::CONNECTION_COUNT_OBJECT, &0u32.to_le_bytes()));
+        counts.extend(mini(ids::CONNECTION_COUNT_PROXY, &0u32.to_le_bytes()));
+        counts.extend(mini(ids::CONNECTION_COUNT_DAZZLE, &1u32.to_le_bytes()));
+
+        let mut conn_children = Vec::new();
+        conn_children.extend(chunk_data(ids::CONNECTION_COUNT, &counts));
+        conn_children.extend(build_dazzle_chunk(5, "BadBoneDazzle", None));
+        file.extend(chunk_children(ids::CONNECTION, &conn_children));
+
+        let err = AloModel::parse(&file).unwrap_err();
+        assert_eq!(err.kind(), ChunkErrorKind::InvalidValue);
+        assert!(
+            format!("{err:#}").contains("dazzle connection refers to bone 5"),
+            "unexpected error: {err:#}"
+        );
+    }
 }

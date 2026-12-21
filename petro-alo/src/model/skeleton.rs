@@ -1,6 +1,7 @@
 use std::fmt;
+use std::path::PathBuf;
 
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
@@ -117,6 +118,8 @@ pub struct Bone {
     pub local_to_global: Mat4,
     /// List of proxies that should attach to this bone.
     pub proxies: Vec<Proxy>,
+    /// List of dazzles that should attach to this bone.
+    pub dazzles: Vec<Dazzle>,
 }
 
 impl FormatDescription for Bone {
@@ -143,6 +146,7 @@ impl<'b> FromCursor<'b> for Bone {
             local_to_parent,
             local_to_global: local_to_parent,
             proxies: Vec::new(),
+            dazzles: Vec::new(),
         })
     }
 }
@@ -273,6 +277,45 @@ pub struct Proxy {
     /// For an ALT proxy, don't make the proxy visible when the alt-level changes to the target alt
     /// by decreasing.
     pub alt_decrease_stay_hidden: bool,
+}
+
+/// A blinking camera-facing 2D sprite attached to a [`Bone`], as documented in the
+/// [Connections](https://modtools.petrolution.net/file-formats/alo-model-format.html#connections)
+/// section of the ALO model format specification.
+#[derive(Debug)]
+pub struct Dazzle {
+    /// Name of the dazzle.
+    ///
+    /// If the name starts with `FC_`, the dazzle should be faction-colorized by replacing its HSV
+    /// hue with the owning faction's hue; see
+    /// [Colorization](https://modtools.petrolution.net/file-formats/alo-model-format.html#colorization).
+    pub name: String,
+    /// Offset of the dazzle relative to its parent [`Bone`].
+    pub position: Vec3,
+    /// World-space radius (half the width and height of the square sprite).
+    pub radius: f32,
+    /// Base RGB color of the dazzle.
+    pub color: [f32; 3],
+    /// Texture used to render the dazzle sprite.
+    pub texture: PathBuf,
+    /// Number of slots along each axis of the square texture grid (`tex_size * tex_size` total
+    /// slots).
+    pub tex_size: u32,
+    /// Horizontal slot index within the `tex_size * tex_size` texture grid.
+    pub tex_x: u32,
+    /// Vertical slot index within the `tex_size * tex_size` texture grid.
+    pub tex_y: u32,
+    /// Blink frequency in cycles per second (`0.0` means always shown at full visibility).
+    pub frequency: f32,
+    /// Blink phase offset in `0.0..=1.0`.
+    pub phase: f32,
+    /// Point in each blink phase (`0.0..=1.0`) after which the dazzle is hidden until the next
+    /// cycle. Defaults to `1.0` when omitted in the file.
+    pub bias: f32,
+    /// Whether this dazzle is only shown during in-game night time.
+    pub night_only: bool,
+    /// Whether this dazzle is initially hidden.
+    pub hidden: bool,
 }
 
 /// How a bone should apply billboarding.
