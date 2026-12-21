@@ -317,9 +317,24 @@ pub enum DazzleDisplay {
     /// Always shown at 100% visibility (corresponds to `frequency == 0.0` in the file).
     #[default]
     Steady,
-    /// Blinking visibility following a gated sine wave over game time `t` (in seconds):
-    /// `sin(a * pi)` when `a <= bias`, or `0.0` otherwise, where
+    /// Blinking visibility following a gated sine wave over game time `t` (in seconds).
+    ///
+    /// The [format
+    /// documentation](https://modtools.petrolution.net/file-formats/alo-model-format.html#connections)
+    /// gives the visibility formula as `sin(a * pi)` when `a <= bias`, or `0.0` otherwise, where
     /// `a = (t * frequency + phase).rem_euclid(1.0)`.
+    ///
+    /// Note that the exact interaction between `phase`, `bias`, and the sine curve in the original
+    /// engine is somewhat unclear from the documentation alone:
+    ///
+    /// *   Taken literally, adding `phase` inside `a` shifts both the sine wave and the
+    ///     `a <= bias` visibility window together in time (staggering when each blink cycle starts
+    ///     while still beginning every blink at `sin(0) = 0`), rather than shifting the sine wave's
+    ///     starting angle relative to an unshifted `bias` cutoff.
+    /// *   Similarly, literally evaluating `sin(a * pi)` for `a <= bias` when `bias < 1.0` (e.g.
+    ///     `bias = 0.4`) would climb from `0.0` to `sin(0.4 * pi) ~= 0.95` and then cut abruptly to
+    ///     `0.0`, rather than rescaling the half-sine pulse (`sin((a / bias) * pi)`) so it fades
+    ///     smoothly back to `0.0` at `a = bias`.
     Sinusoidal {
         /// Blink frequency in cycles per second.
         frequency: f32,
