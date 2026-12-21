@@ -1,6 +1,7 @@
 use std::fmt;
+use std::path::PathBuf;
 
-use glam::Mat4;
+use glam::{Mat4, UVec2, Vec3};
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
@@ -117,6 +118,8 @@ pub struct Bone {
     pub local_to_global: Mat4,
     /// List of proxies that should attach to this bone.
     pub proxies: Vec<Proxy>,
+    /// List of dazzles that should attach to this bone.
+    pub dazzles: Vec<Dazzle>,
 }
 
 impl FormatDescription for Bone {
@@ -143,6 +146,7 @@ impl<'b> FromCursor<'b> for Bone {
             local_to_parent,
             local_to_global: local_to_parent,
             proxies: Vec::new(),
+            dazzles: Vec::new(),
         })
     }
 }
@@ -273,6 +277,73 @@ pub struct Proxy {
     /// For an ALT proxy, don't make the proxy visible when the alt-level changes to the target alt
     /// by decreasing.
     pub alt_decrease_stay_hidden: bool,
+}
+
+/// A blinking camera-facing 2D sprite attached to a [`Bone`], as documented in the
+/// [Connections](https://modtools.petrolution.net/file-formats/alo-model-format.html#connections)
+/// section of the ALO model format specification.
+#[derive(Debug)]
+pub struct Dazzle {
+    /// Name of the dazzle.
+    ///
+    /// If the name starts with `FC_`, the dazzle should be faction-colorized by replacing its HSV
+    /// hue with the owning faction's hue; see
+    /// [Colorization](https://modtools.petrolution.net/file-formats/alo-model-format.html#colorization).
+    pub name: String,
+    /// Offset of the dazzle relative to its parent [`Bone`].
+    pub position: Vec3,
+    /// World-space radius (half the width and height of the square sprite).
+    pub radius: f32,
+    /// Base RGB color of the dazzle.
+    pub color: [f32; 3],
+    /// Texture used to render the dazzle sprite.
+    pub texture: PathBuf,
+    /// Number of tiles along each axis of the square texture grid (`num_tiles * num_tiles` total
+    /// tiles).
+    pub num_tiles: u32,
+    /// 2D `(x, y)` tile coordinates within the `num_tiles * num_tiles` texture grid.
+    pub tile_idx: UVec2,
+    /// Periodic blink or steady visibility behavior of the dazzle.
+    pub display: DazzleDisplay,
+    /// Whether this dazzle is only shown during in-game night time.
+    pub night_only: bool,
+    /// Whether this dazzle is initially hidden.
+    pub hidden: bool,
+}
+
+/// Periodic visibility behavior of a [`Dazzle`].
+#[derive(Debug, Default, Copy, Clone, PartialEq)]
+pub enum DazzleDisplay {
+    /// Always shown at 100% visibility (corresponds to `frequency == 0.0` in the file).
+    #[default]
+    Steady,
+    /// Blinking visibility following a gated sine wave over game time `t` (in seconds).
+    ///
+    /// The [format
+    /// documentation](https://modtools.petrolution.net/file-formats/alo-model-format.html#connections)
+    /// gives the visibility formula as `sin(a * pi)` when `a <= bias`, or `0.0` otherwise, where
+    /// `a = (t * frequency + phase).rem_euclid(1.0)`.
+    ///
+    /// Note that the exact interaction between `phase`, `bias`, and the sine curve in the original
+    /// engine is somewhat unclear from the documentation alone:
+    ///
+    /// *   Taken literally, adding `phase` inside `a` shifts both the sine wave and the
+    ///     `a <= bias` visibility window together in time (staggering when each blink cycle starts
+    ///     while still beginning every blink at `sin(0) = 0`), rather than shifting the sine wave's
+    ///     starting angle relative to an unshifted `bias` cutoff.
+    /// *   Similarly, literally evaluating `sin(a * pi)` for `a <= bias` when `bias < 1.0` (e.g.
+    ///     `bias = 0.4`) would climb from `0.0` to `sin(0.4 * pi) ~= 0.95` and then cut abruptly to
+    ///     `0.0`, rather than rescaling the half-sine pulse (`sin((a / bias) * pi)`) so it fades
+    ///     smoothly back to `0.0` at `a = bias`.
+    Sinusoidal {
+        /// Blink frequency in cycles per second.
+        frequency: f32,
+        /// Blink phase offset in `0.0..=1.0`.
+        phase: f32,
+        /// Point in each blink phase (`0.0..=1.0`) after which the dazzle is hidden until the next
+        /// cycle. Defaults to `1.0` when omitted in the file.
+        bias: f32,
+    },
 }
 
 /// How a bone should apply billboarding.

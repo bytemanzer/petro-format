@@ -1,21 +1,22 @@
 use std::fmt;
+use std::path::PathBuf;
 
-use petro_chunked::chunk::Chunk;
+use glam::{UVec2, Vec3};
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::ChunkError;
-use petro_chunked::error::message::{FormatDescription, named_chunk};
+use petro_chunked::error::message::FormatDescription;
 use petro_chunked::mini_chunk_map;
 use petro_chunked::wireformat::{Bool32, Usize32};
-use tracing::warn;
 
 use crate::context::DecodingConnection;
 use crate::ids;
-use crate::model::skeleton::Proxy;
+use crate::model::skeleton::{Dazzle, DazzleDisplay, Proxy};
 
 /// Connections found in the ALO file.
 pub(crate) struct Connections {
     pub(crate) objects: Vec<ObjectConnection>,
     pub(crate) proxies: Vec<ProxyConnection>,
+    pub(crate) dazzles: Vec<DazzleConnection>,
 }
 
 impl FormatDescription for Connections {
@@ -48,17 +49,15 @@ impl<'b> FromCursor<'b> for Connections {
             proxies.push(proxy);
         }
 
-        if let Some(dazzle_count) = dazzle_count {
-            warn!("Dazzles are not implemented and will be skipped");
-            for idx in 0..dazzle_count {
-                let chunk: Chunk = cursor.take_ctx(DecodingConnection(Dazzle, idx))?;
-                if chunk.id() != ids::CONNECTION_DAZZLE {
-                    return Err(chunk.expected(named_chunk(ids::CONNECTION_DAZZLE, "Dazzle")));
-                }
-            }
+        let dazzle_count = dazzle_count.unwrap_or(0);
+        let mut dazzles = Vec::with_capacity(dazzle_count);
+        for idx in 0..dazzle_count {
+            let dazzle = cursor
+                .take_chunk_data_ctx(DecodingConnection(Dazzle, idx), ids::CONNECTION_DAZZLE)?;
+            dazzles.push(dazzle);
         }
 
-        Ok(Self { objects, proxies })
+        Ok(Self { objects, proxies, dazzles })
     }
 }
 
@@ -84,6 +83,24 @@ mini_chunk_map! {
         /// level is reached by increasing alt level.
         pub(crate) alt_decrease_stay_hidden: required(ids::CONNECTION_PROXY_ADSH) bool as Bool32,
     }
+
+    /// A dazzle connection.
+    pub(crate) struct DazzleConnection("a dazzle to connect to a bone") {
+        pub(crate) color: required(ids::CONNECTION_DAZZLE_COLOR) [f32; 3],
+        pub(crate) position: required(ids::CONNECTION_DAZZLE_POSITION) Vec3,
+        pub(crate) radius: required(ids::CONNECTION_DAZZLE_RADIUS) f32,
+        pub(crate) tile_x: required(ids::CONNECTION_DAZZLE_TILE_X) u32,
+        pub(crate) tile_y: required(ids::CONNECTION_DAZZLE_TILE_Y) u32,
+        pub(crate) texture: required(ids::CONNECTION_DAZZLE_TEXTURE) PathBuf,
+        pub(crate) num_tiles: required(ids::CONNECTION_DAZZLE_NUM_TILES) u32,
+        pub(crate) frequency: required(ids::CONNECTION_DAZZLE_FREQUENCY) f32,
+        pub(crate) phase: required(ids::CONNECTION_DAZZLE_PHASE) f32,
+        pub(crate) night_only: required(ids::CONNECTION_DAZZLE_NIGHT_ONLY) bool as Bool32,
+        pub(crate) bone: required(ids::CONNECTION_DAZZLE_BONE) usize as Usize32,
+        pub(crate) name: required(ids::CONNECTION_DAZZLE_NAME) String,
+        pub(crate) hidden: required(ids::CONNECTION_DAZZLE_HIDDEN) bool as Bool32,
+        pub(crate) bias: optional(ids::CONNECTION_DAZZLE_BIAS) f32,
+    }
 }
 
 impl From<ProxyConnection> for Proxy {
@@ -93,5 +110,48 @@ impl From<ProxyConnection> for Proxy {
         }: ProxyConnection,
     ) -> Self {
         Self { name, hidden, alt_decrease_stay_hidden }
+    }
+}
+
+impl From<DazzleConnection> for Dazzle {
+    fn from(
+        DazzleConnection {
+            color,
+            position,
+            radius,
+            tile_x,
+            tile_y,
+            texture,
+            num_tiles,
+            frequency,
+            phase,
+            night_only,
+            name,
+            hidden,
+            bias,
+            ..
+        }: DazzleConnection,
+    ) -> Self {
+        let display = if frequency == 0.0 {
+            DazzleDisplay::Steady
+        } else {
+            DazzleDisplay::Sinusoidal {
+                frequency,
+                phase,
+                bias: bias.unwrap_or(1.0),
+            }
+        };
+        Self {
+            name,
+            position,
+            radius,
+            color,
+            texture,
+            num_tiles,
+            tile_idx: UVec2::new(tile_x, tile_y),
+            display,
+            night_only,
+            hidden,
+        }
     }
 }

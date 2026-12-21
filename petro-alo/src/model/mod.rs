@@ -12,11 +12,11 @@ use petro_chunked::one_of;
 use tracing::warn;
 
 use crate::context::{
-    ValidatingObjectConnection, ValidatingProxyConnection, ValidatingSubmesh, decoding_light,
-    decoding_mesh,
+    ValidatingSubmesh, decoding_light, decoding_mesh, validating_dazzle_connection,
+    validating_object_connection, validating_proxy_connection,
 };
 use crate::ids;
-use crate::model::connections::{Connections, ObjectConnection, ProxyConnection};
+use crate::model::connections::{Connections, DazzleConnection, ObjectConnection, ProxyConnection};
 use crate::model::object::Object;
 use crate::model::object::light::Light;
 use crate::model::object::mesh::Mesh;
@@ -162,11 +162,9 @@ fn validate_and_apply_connections(
     objects: &mut [Object],
 ) -> Result<(), ChunkError> {
     with_unanchored_context("while validating and applying connections", || {
-        if connections.objects.is_empty() && connections.proxies.is_empty() {
-            return Ok(());
-        }
         attach_objects(&connections.objects, skeleton, objects)?;
         attach_proxies(connections.proxies, skeleton)?;
+        attach_dazzles(connections.dazzles, skeleton)?;
         Ok(())
     })
 }
@@ -180,7 +178,7 @@ fn attach_objects(
 ) -> Result<(), ChunkError> {
     let mut num_parented_objects = 0;
     let mut parented_objects = vec![false; objects.len()];
-    for_each_unanchored_ctx(connections, ValidatingObjectConnection, |obj_conn| {
+    for_each_unanchored_ctx(connections, validating_object_connection, |obj_conn| {
         if obj_conn.bone >= skeleton.len() {
             return Err(ChunkError::new_unanchored(
                 ChunkErrorKind::InvalidValue,
@@ -234,7 +232,7 @@ fn attach_objects(
 
 /// Attach proxies to the corresponding bones in the skeleton.
 fn attach_proxies(proxies: Vec<ProxyConnection>, skeleton: &mut [Bone]) -> Result<(), ChunkError> {
-    for_each_unanchored_ctx(proxies, ValidatingProxyConnection, |proxy_conn| {
+    for_each_unanchored_ctx(proxies, validating_proxy_connection, |proxy_conn| {
         let bone = match skeleton.get_mut(proxy_conn.bone) {
             Some(bone) => bone,
             None => {
@@ -249,6 +247,27 @@ fn attach_proxies(proxies: Vec<ProxyConnection>, skeleton: &mut [Bone]) -> Resul
             }
         };
         bone.proxies.push(proxy_conn.into());
+        Ok(())
+    })
+}
+
+/// Attach dazzles to the corresponding bones in the skeleton.
+fn attach_dazzles(dazzles: Vec<DazzleConnection>, skeleton: &mut [Bone]) -> Result<(), ChunkError> {
+    for_each_unanchored_ctx(dazzles, validating_dazzle_connection, |dazzle_conn| {
+        let bone = match skeleton.get_mut(dazzle_conn.bone) {
+            Some(bone) => bone,
+            None => {
+                return Err(ChunkError::new_unanchored(
+                    ChunkErrorKind::InvalidValue,
+                    format!(
+                        "dazzle connection refers to bone {} but the skeleton only defines {} bones",
+                        dazzle_conn.bone,
+                        skeleton.len(),
+                    ),
+                ));
+            }
+        };
+        bone.dazzles.push(dazzle_conn.into());
         Ok(())
     })
 }
