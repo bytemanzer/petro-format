@@ -83,14 +83,18 @@ impl<'b> FromCursor<'b> for Emitters {
 pub struct Emitter {
     /// Human-readable editor name of the emitter.
     pub name: String,
-    /// Primary color texture for emitted particles, divided into [`Self::num_texture_elements`]
-    /// elements.
+    /// Primary color texture for emitted particles, divided into [`Self::total_tiles`] tiles.
     pub color_texture: PathBuf,
     /// Optional secondary texture (used as a bump/normal or depth texture depending on the blend
     /// mode and shader).
     pub secondary_texture: Option<PathBuf>,
-    /// Number of texture elements in [`Self::color_texture`] (and [`Self::secondary_texture`]).
-    pub num_texture_elements: u32,
+    /// Total number of tiles in the square texture grid of [`Self::color_texture`] (and
+    /// [`Self::secondary_texture`]).
+    ///
+    /// Unlike [`Dazzle::num_tiles`][crate::model::skeleton::Dazzle::num_tiles], which stores the
+    /// number of tiles along a single axis (`N`), `total_tiles` stores the total 2D tile count
+    /// (`N * N`, e.g. `1`, `4`, `16`, or `64`), so each axis has `sqrt(total_tiles)` tiles.
+    pub total_tiles: u32,
     /// Rendering blend mode for particles from this emitter.
     pub blend_mode: BlendMode,
     /// Geometric primitive used to render each particle.
@@ -206,7 +210,7 @@ pub struct Emitter {
     /// [`Self::is_weather_particle`] is `true`.
     pub weather_cube_distance: f32,
 
-    /// Keyframe tracks animating color, alpha, size, texture index, and rotation speed over each
+    /// Keyframe tracks animating color, alpha, size, tile index, and rotation speed over each
     /// particle's normalized lifetime (`0.0..=1.0`).
     pub tracks: EmitterTracks,
 
@@ -287,7 +291,7 @@ impl<'b> FromCursor<'b> for ParsedEmitter {
                 name,
                 color_texture,
                 secondary_texture,
-                num_texture_elements: props.num_texture_elements,
+                total_tiles: props.total_tiles,
                 blend_mode: props.blend_mode,
                 primitive_type: props.primitive_type,
                 is_not_billboarded: props.is_not_billboarded.unwrap_or(false),
@@ -404,7 +408,7 @@ mini_chunk_map! {
         outward_acceleration: required(ids::EMITTER_PROP_OUTWARD_ACCELERATION) f32,
         gravity: required(ids::EMITTER_PROP_GRAVITY) f32,
         lifetime: required(ids::EMITTER_PROP_LIFETIME) f32,
-        num_texture_elements: required(ids::EMITTER_PROP_NUM_TEX_ELEMENTS) u32,
+        total_tiles: required(ids::EMITTER_PROP_TOTAL_TILES) u32,
         _unused2: optional(ids::EMITTER_PROP_UNUSED2) [u8; 4],
         randomized_scale: required(ids::EMITTER_PROP_RANDOMIZED_SCALE) f32,
         randomized_lifetime: required(ids::EMITTER_PROP_RANDOMIZED_LIFETIME) f32,
@@ -796,8 +800,9 @@ pub struct EmitterTracks {
     pub alpha: Track<u8>,
     /// Particle size in world units.
     pub size: Track<f32>,
-    /// Active texture element index within the emitter's texture atlas.
-    pub texture_index: Track<f32>,
+    /// Linear tile index (`0..total_tiles`) within the emitter's square texture grid; see
+    /// [`Emitter::total_tiles`].
+    pub tile_idx: Track<f32>,
     /// Particle rotation speed in radians/second.
     pub rotation_speed: Track<f32>,
 }
@@ -819,7 +824,7 @@ impl<'b> FromCursor<'b> for EmitterTracks {
         let blue = Track::<u8>::take_pair(cursor, "blue")?;
         let alpha = Track::<u8>::take_pair(cursor, "alpha")?;
         let size = Track::<f32>::take_pair(cursor, "size")?;
-        let texture_index = Track::<f32>::take_pair(cursor, "texture_index")?;
+        let tile_idx = Track::<f32>::take_pair(cursor, "tile_idx")?;
         let rotation_speed = Track::<f32>::take_pair(cursor, "rotation_speed")?;
         Ok(Self {
             red,
@@ -827,7 +832,7 @@ impl<'b> FromCursor<'b> for EmitterTracks {
             blue,
             alpha,
             size,
-            texture_index,
+            tile_idx,
             rotation_speed,
         })
     }
