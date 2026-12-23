@@ -10,6 +10,7 @@ use petro_chunked::error::message::{
 use petro_chunked::error::{ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx};
 use petro_chunked::wireformat::{Bool8, Bool32, OptUsize32, Usize32};
 use petro_chunked::{mini_chunk_map, one_of};
+use tracing::warn;
 
 use crate::context::ValidatingEmitter;
 use crate::ids;
@@ -153,12 +154,19 @@ pub struct Emitter {
     pub randomized_is_grayscale: bool,
 
     /// Shape from which each particle's initial velocity is sampled.
-    ///
-    /// Note: in the wire format, chunk `0x0029` stores three sample shapes `(velocity, lifetime,
-    /// position)`, where the middle `lifetime` entry is a redundant editor artifact derived from
-    /// [`Self::lifetime`] and [`Self::randomized_lifetime`]. Only `initial_velocity` and
-    /// `initial_position` are exposed here.
     pub initial_velocity: SampleShape,
+    /// Redundant lifetime sample shape stored in chunk `0x0029` alongside
+    /// [`Self::initial_velocity`] and [`Self::initial_position`].
+    ///
+    /// Well-formed files duplicate [`Self::lifetime`] and [`Self::randomized_lifetime`] here as a
+    /// [`SampleShape::Box`] spanning `lifetime * (1.0 - randomized_lifetime)..=lifetime` along
+    /// either the X axis (Petroglyph's EaW/FoC exporter convention) or the Y axis (the Petrolution
+    /// format specification and community editor convention), with the remaining two axes set to
+    /// `0.0`. A small number of early base-game files instead store
+    /// `lifetime * (1.0 - randomized_lifetime)..=lifetime * (1.0 + randomized_lifetime)` on X; any
+    /// divergence from `lifetime * (1.0 - randomized_lifetime)..=lifetime` logs a warning during
+    /// parsing.
+    pub initial_lifetime: SampleShape,
     /// Shape from which each particle's initial position offset is sampled.
     pub initial_position: SampleShape,
 
@@ -285,6 +293,8 @@ impl<'b> FromCursor<'b> for ParsedEmitter {
             .map(|c: EmitterConnections| (c.death_emitter, c.birth_emitter))
             .unwrap_or((None, None));
 
+        check_lifetime_shape(&name, props.lifetime, props.randomized_lifetime, groups.lifetime);
+
         Ok(ParsedEmitter {
             index: props.index,
             emitter: Emitter {
@@ -314,6 +324,7 @@ impl<'b> FromCursor<'b> for ParsedEmitter {
                 randomized_color: props.randomized_color.unwrap_or([0.0; 4]),
                 randomized_is_grayscale: props.randomized_is_grayscale.unwrap_or(false),
                 initial_velocity: groups.velocity,
+                initial_lifetime: groups.lifetime,
                 initial_position: groups.position,
                 link_to_system: props.link_to_system,
                 emit_mode: props.emit_mode.unwrap_or_default(),
@@ -654,6 +665,7 @@ impl<'b> FromCursor<'b> for EmitMode {
 /// position sample shapes.
 struct EmitterGroups {
     velocity: SampleShape,
+    lifetime: SampleShape,
     position: SampleShape,
 }
 
@@ -671,11 +683,53 @@ impl<'b> FromCursor<'b> for EmitterGroups {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let EmitterGroupChunk(velocity) =
             cursor.take_chunk_children_ctx(decoding_field("velocity"), ids::EMITTER_GROUP)?;
-        let EmitterGroupChunk(_lifetime) =
+        let EmitterGroupChunk(lifetime) =
             cursor.take_chunk_children_ctx(decoding_field("lifetime"), ids::EMITTER_GROUP)?;
         let EmitterGroupChunk(position) =
             cursor.take_chunk_children_ctx(decoding_field("position"), ids::EMITTER_GROUP)?;
-        Ok(Self { velocity, position })
+        Ok(Self { velocity, lifetime, position })
+    }
+}
+
+/// Logs a warning if an emitter's redundant `initial_lifetime` sample shape does not match the
+/// `lifetime * (1.0 - randomized_lifetime)..=lifetime` box derived from `EmitterProperties`
+/// (accepting either the Petroglyph X-axis convention or the Petrolution Y-axis convention).
+fn check_lifetime_shape(
+    emitter_name: &str,
+    lifetime: f32,
+    randomized_lifetime: f32,
+    shape: SampleShape,
+) {
+    let raw_lo = lifetime * (1.0 - randomized_lifetime);
+    let expected_lo = raw_lo.min(lifetime);
+    let expected_hi = raw_lo.max(lifetime);
+    let tol = 1e-5 * lifetime.abs().max(1.0);
+
+    let matches = match shape {
+        SampleShape::Box { min, max } => {
+            let matches_x = (min.x - expected_lo).abs() <= tol
+                && (max.x - expected_hi).abs() <= tol
+                && min.y.abs() <= tol
+                && max.y.abs() <= tol
+                && min.z.abs() <= tol
+                && max.z.abs() <= tol;
+            let matches_y = (min.y - expected_lo).abs() <= tol
+                && (max.y - expected_hi).abs() <= tol
+                && min.x.abs() <= tol
+                && max.x.abs() <= tol
+                && min.z.abs() <= tol
+                && max.z.abs() <= tol;
+            matches_x || matches_y
+        }
+        _ => false,
+    };
+
+    if !matches {
+        warn!(
+            "emitter {emitter_name:?} has inconsistent redundant lifetime sample shape {shape:?} \
+            for lifetime={lifetime}, randomized_lifetime={randomized_lifetime} \
+            (expected Box spanning {expected_lo}..={expected_hi} on X or Y)"
+        );
     }
 }
 
