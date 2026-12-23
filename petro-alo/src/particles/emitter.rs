@@ -896,14 +896,34 @@ impl<'b> FromCursor<'b> for EmitterTracks {
 /// (`t` in `0.0..=1.0`).
 #[derive(Debug)]
 pub struct Track<T> {
-    /// Value at the start of the particle's lifetime (`t = 0.0`).
-    pub first: T,
-    /// Value at the end of the particle's lifetime (`t = 1.0`).
-    pub last: T,
     /// Interpolation function applied between adjacent keyframes.
     pub interpolation: TrackInterpolation,
-    /// Intermediate keyframes between `t = 0.0` and `t = 1.0`.
+    /// Keyframes sorted in non-decreasing [`TrackKey::time`] order (`0.0..=1.0`).
+    ///
+    /// When loaded by `petro-alo`, `keys` always contains at least two elements, with the first
+    /// element at `time == 0.0` and the last element at `time == 1.0` (flattened from the track's
+    /// start/end bounds and intermediate key list, then stably sorted by timestamp).
+    ///
+    /// Note that timestamps are non-decreasing (`<=`), not strictly increasing (`<`): adjacent keys
+    /// may share the same timestamp (including at `0.0` or `1.0`) to represent instant step
+    /// transitions.
     pub keys: Vec<TrackKey<T>>,
+}
+
+impl<T> Track<T> {
+    fn from_parts(
+        first: T,
+        mut intermediate: Vec<TrackKey<T>>,
+        last: T,
+        interpolation: TrackInterpolation,
+    ) -> Self {
+        let mut keys = Vec::with_capacity(intermediate.len() + 2);
+        keys.push(TrackKey { time: 0.0, value: first });
+        keys.append(&mut intermediate);
+        keys.push(TrackKey { time: 1.0, value: last });
+        keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+        Self { interpolation, keys }
+    }
 }
 
 impl Track<u8> {
@@ -912,7 +932,7 @@ impl Track<u8> {
             let ByteTrackProps { first, last, interpolation } =
                 cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
             let ByteTrackData { keys } = cursor.take_chunk_data(ids::EMITTER_TRACK_DATA)?;
-            Ok(Self { first, last, interpolation, keys })
+            Ok(Self::from_parts(first, keys, last, interpolation))
         })
     }
 }
@@ -923,18 +943,34 @@ impl Track<f32> {
             let FloatTrackProps { first, last, interpolation } =
                 cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
             let FloatTrackData { keys } = cursor.take_chunk_data(ids::EMITTER_TRACK_DATA)?;
-            Ok(Self { first, last, interpolation, keys })
+            Ok(Self::from_parts(first, keys, last, interpolation))
         })
     }
 }
 
-/// An intermediate keyframe in a [`Track`].
+/// A keyframe in a [`Track`].
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct TrackKey<T> {
     /// Normalized time along the particle's lifetime (`0.0..=1.0`).
     pub time: f32,
     /// Property value at `time`.
     pub value: T,
+}
+
+/// Decodes a normalized track timestamp and validates that it lies within `0.0..=1.0`.
+fn take_track_time(cursor: &mut Cursor<'_>) -> Result<f32, ChunkError> {
+    let time_pos = cursor.pos();
+    let time: f32 = cursor.take_ctx(decoding_field("time"))?;
+    if !(0.0..=1.0).contains(&time) {
+        return Err(ChunkError::new(
+            ChunkErrorKind::InvalidValue,
+            format!("track keyframe time {time} out of 0.0..=1.0 range"),
+            time_pos,
+        ));
+    }
+    // Canonicalize -0.0 to +0.0 so `f32::total_cmp` never orders an intermediate -0.0 key before
+    // the track's initial key at +0.0.
+    Ok(if time == 0.0 { 0.0 } else { time })
 }
 
 impl FormatDescription for TrackKey<f32> {
@@ -950,7 +986,7 @@ impl FormatDescription for TrackKey<f32> {
 impl<'b> FromCursor<'b> for TrackKey<f32> {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let value = cursor.take_ctx(decoding_field("value"))?;
-        let time = cursor.take_ctx(decoding_field("time"))?;
+        let time = take_track_time(cursor)?;
         Ok(Self { time, value })
     }
 }
@@ -986,7 +1022,7 @@ impl<'b> FromCursor<'b> for RawByteTrackKey {
                 val_pos,
             )
         })?;
-        let time = cursor.take_ctx(decoding_field("time"))?;
+        let time = take_track_time(cursor)?;
         Ok(Self(TrackKey { time, value }))
     }
 }
