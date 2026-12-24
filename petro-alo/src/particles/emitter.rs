@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 use petro_chunked::chunk::Chunk;
-use petro_chunked::cursor::{Cursor, FromCursor};
+use petro_chunked::cursor::{Cursor, CursorPosContext as _, FromCursor};
 use petro_chunked::error::message::{
-    FormatDescription, decoding_field, decoding_index, typed_chunk,
+    DescribeType, FormatDescription, decoding_field, decoding_index, out_of_range_int, typed_chunk,
 };
 use petro_chunked::error::{ChunkError, ChunkErrorKind, RequireExt, for_each_unanchored_ctx};
 use petro_chunked::wireformat::{Bool8, Bool32, OptUsize32, Usize32};
@@ -873,13 +873,13 @@ impl FormatDescription for EmitterTracks {
 
 impl<'b> FromCursor<'b> for EmitterTracks {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        let red = Track::<u8>::take_pair(cursor, "red")?;
-        let green = Track::<u8>::take_pair(cursor, "green")?;
-        let blue = Track::<u8>::take_pair(cursor, "blue")?;
-        let alpha = Track::<u8>::take_pair(cursor, "alpha")?;
-        let size = Track::<f32>::take_pair(cursor, "size")?;
-        let tile_idx = Track::<f32>::take_pair(cursor, "tile_idx")?;
-        let rotation_speed = Track::<f32>::take_pair(cursor, "rotation_speed")?;
+        let red = cursor.take_ctx(decoding_field("red"))?;
+        let green = cursor.take_ctx(decoding_field("green"))?;
+        let blue = cursor.take_ctx(decoding_field("blue"))?;
+        let alpha = cursor.take_ctx(decoding_field("alpha"))?;
+        let size = cursor.take_ctx(decoding_field("size"))?;
+        let tile_idx = cursor.take_ctx(decoding_field("tile_idx"))?;
+        let rotation_speed = cursor.take_ctx(decoding_field("rotation_speed"))?;
         Ok(Self {
             red,
             green,
@@ -910,45 +910,66 @@ pub struct Track<T> {
     pub keys: Vec<TrackKey<T>>,
 }
 
+impl<T: DescribeType> FormatDescription for Track<T> {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        if f.alternate() {
+            write!(f, "a {} keyframe track", T::describe())
+        } else {
+            write!(f, "Track<{}>", T::describe())
+        }
+    }
+}
+
 impl<T> Track<T> {
-    fn from_parts(
+    fn take_data_and_finish<'b>(
+        cursor: &mut Cursor<'b>,
         first: T,
-        mut intermediate: Vec<TrackKey<T>>,
         last: T,
         interpolation: TrackInterpolation,
-    ) -> Self {
-        let mut keys = Vec::with_capacity(intermediate.len() + 2);
-        keys.push(TrackKey { time: 0.0, value: first });
-        keys.append(&mut intermediate);
-        keys.push(TrackKey { time: 1.0, value: last });
+    ) -> Result<Self, ChunkError>
+    where
+        TrackKey<T>: FromCursor<'b>,
+    {
+        let chunk: Chunk = cursor.take()?;
+        let mut keys = chunk.expect_data_with(ids::EMITTER_TRACK_DATA, "TrackData", |cursor| {
+            // Each intermediate key mini-chunk is 10 bytes (2-byte mini-chunk header + 8-byte
+            // TrackKey), plus the start and end keys at t = 0.0 and t = 1.0.
+            let mut keys = Vec::with_capacity(cursor.len() / 10 + 2);
+            keys.push(TrackKey { time: 0.0, value: first });
+            while !cursor.is_empty() {
+                let idx = keys.len() - 1;
+                keys.push(cursor.take_mini_chunk_ctx(decoding_index(idx), ids::TRACK_DATA_KEY)?);
+            }
+            keys.push(TrackKey { time: 1.0, value: last });
+            Ok(keys)
+        })?;
         keys.sort_by(|a, b| a.time.total_cmp(&b.time));
-        Self { interpolation, keys }
+        Ok(Self { interpolation, keys })
     }
 }
 
-impl Track<u8> {
-    fn take_pair(cursor: &mut Cursor<'_>, field: &'static str) -> Result<Self, ChunkError> {
-        cursor.take_with_ctx(decoding_field(field), |cursor| {
-            let ByteTrackProps { first, last, interpolation } =
-                cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
-            let ByteTrackData { keys } = cursor.take_chunk_data(ids::EMITTER_TRACK_DATA)?;
-            Ok(Self::from_parts(first, keys, last, interpolation))
-        })
+impl<'b> FromCursor<'b> for Track<u8> {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let ByteTrackProps { first, last, interpolation } =
+            cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
+        Self::take_data_and_finish(cursor, first, last, interpolation)
     }
 }
 
-impl Track<f32> {
-    fn take_pair(cursor: &mut Cursor<'_>, field: &'static str) -> Result<Self, ChunkError> {
-        cursor.take_with_ctx(decoding_field(field), |cursor| {
-            let FloatTrackProps { first, last, interpolation } =
-                cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
-            let FloatTrackData { keys } = cursor.take_chunk_data(ids::EMITTER_TRACK_DATA)?;
-            Ok(Self::from_parts(first, keys, last, interpolation))
-        })
+impl<'b> FromCursor<'b> for Track<f32> {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let FloatTrackProps { first, last, interpolation } =
+            cursor.take_chunk_data(ids::EMITTER_TRACK_PROPERTIES)?;
+        Self::take_data_and_finish(cursor, first, last, interpolation)
     }
 }
 
 /// A keyframe in a [`Track`].
+///
+/// On the wire, intermediate keyframes in track data mini-chunks (`0x05`) store `value` followed by
+/// `time` (`f32`). For [`Track<u8>`] color/alpha tracks, `value` is widened to a 32-bit unsigned
+/// integer (`0..=255`) in those mini-chunks (whereas the track's start and end bounds in track
+/// properties chunk `0x0000_0000` are stored as 1-byte `u8` mini-chunks without timestamps).
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub struct TrackKey<T> {
     /// Normalized time along the particle's lifetime (`0.0..=1.0`).
@@ -957,20 +978,35 @@ pub struct TrackKey<T> {
     pub value: T,
 }
 
-/// Decodes a normalized track timestamp and validates that it lies within `0.0..=1.0`.
-fn take_track_time(cursor: &mut Cursor<'_>) -> Result<f32, ChunkError> {
-    let time_pos = cursor.pos();
-    let time: f32 = cursor.take_ctx(decoding_field("time"))?;
-    if !(0.0..=1.0).contains(&time) {
-        return Err(ChunkError::new(
-            ChunkErrorKind::InvalidValue,
-            format!("track keyframe time {time} out of 0.0..=1.0 range"),
-            time_pos,
-        ));
+/// Wire helper for a normalized keyframe timestamp in `0.0..=1.0`, canonicalizing `-0.0` to `+0.0`.
+struct TrackTime(f32);
+
+impl FormatDescription for TrackTime {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "a normalized track timestamp in 0.0..=1.0"
+        } else {
+            "TrackTime"
+        })
     }
-    // Canonicalize -0.0 to +0.0 so `f32::total_cmp` never orders an intermediate -0.0 key before
-    // the track's initial key at +0.0.
-    Ok(if time == 0.0 { 0.0 } else { time })
+}
+
+impl<'b> FromCursor<'b> for TrackTime {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let pos = cursor.pos();
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        let time = f32::from_le_bytes(*bytes);
+        if !(0.0..=1.0).contains(&time) {
+            return Err(ChunkError::new(
+                ChunkErrorKind::InvalidValue,
+                format!("track keyframe time {time} out of 0.0..=1.0 range"),
+                pos,
+            ));
+        }
+        // Canonicalize -0.0 to +0.0 so `f32::total_cmp` never orders an intermediate -0.0 key
+        // before the track's initial key at +0.0.
+        Ok(Self(if time == 0.0 { 0.0 } else { time }))
+    }
 }
 
 impl FormatDescription for TrackKey<f32> {
@@ -986,22 +1022,12 @@ impl FormatDescription for TrackKey<f32> {
 impl<'b> FromCursor<'b> for TrackKey<f32> {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let value = cursor.take_ctx(decoding_field("value"))?;
-        let time = take_track_time(cursor)?;
+        let TrackTime(time) = cursor.take_ctx(decoding_field("time"))?;
         Ok(Self { time, value })
     }
 }
 
-/// Wire helper for RGBA track intermediate keyframes, which pack an 8-bit `0..=255` channel value
-/// into a 32-bit unsigned integer followed by a 32-bit `time` float.
-struct RawByteTrackKey(TrackKey<u8>);
-
-impl From<RawByteTrackKey> for TrackKey<u8> {
-    fn from(value: RawByteTrackKey) -> Self {
-        value.0
-    }
-}
-
-impl FormatDescription for RawByteTrackKey {
+impl FormatDescription for TrackKey<u8> {
     fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(if f.alternate() {
             "an 8-bit color track keyframe"
@@ -1011,19 +1037,23 @@ impl FormatDescription for RawByteTrackKey {
     }
 }
 
-impl<'b> FromCursor<'b> for RawByteTrackKey {
+/// Decodes an 8-bit track keyframe from a track data mini-chunk, where the `u8` value is packed as
+/// a 32-bit `u32` (`0..=255`) followed by the `f32` timestamp.
+impl<'b> FromCursor<'b> for TrackKey<u8> {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        let val_pos = cursor.pos();
-        let raw_value: u32 = cursor.take_ctx(decoding_field("value"))?;
-        let value = u8::try_from(raw_value).map_err(|_| {
-            ChunkError::new(
-                ChunkErrorKind::InvalidValue,
-                format!("color track key value {raw_value} out of 0..=255 range"),
-                val_pos,
-            )
+        let value = cursor.take_with_ctx(decoding_field("value"), |cursor| {
+            let val_pos = cursor.pos();
+            let raw_value: u32 = cursor.take()?;
+            u8::try_from(raw_value).map_err(|_| {
+                ChunkError::new(
+                    ChunkErrorKind::InvalidValue,
+                    out_of_range_int::<u8, u32>(raw_value),
+                    val_pos,
+                )
+            })
         })?;
-        let time = take_track_time(cursor)?;
-        Ok(Self(TrackKey { time, value }))
+        let TrackTime(time) = cursor.take_ctx(decoding_field("time"))?;
+        Ok(Self { time, value })
     }
 }
 
@@ -1072,17 +1102,9 @@ mini_chunk_map! {
         interpolation: required(ids::TRACK_PROP_INTERPOLATION) TrackInterpolation,
     }
 
-    struct ByteTrackData("8-bit track intermediate keyframes") {
-        keys: repeated(ids::TRACK_DATA_KEY) TrackKey<u8> as RawByteTrackKey,
-    }
-
     struct FloatTrackProps("float track bounds and interpolation") {
         first: required(ids::TRACK_PROP_FIRST_KEY) f32,
         last: required(ids::TRACK_PROP_LAST_KEY) f32,
         interpolation: required(ids::TRACK_PROP_INTERPOLATION) TrackInterpolation,
-    }
-
-    struct FloatTrackData("float track intermediate keyframes") {
-        keys: repeated(ids::TRACK_DATA_KEY) TrackKey<f32>,
     }
 }
