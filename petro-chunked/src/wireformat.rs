@@ -267,6 +267,18 @@ impl<'b> FromCursor<'b> for VecUsize32 {
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct OptUsize32(pub Option<usize>);
 
+impl From<Option<usize>> for OptUsize32 {
+    fn from(value: Option<usize>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<OptUsize32> for Option<usize> {
+    fn from(value: OptUsize32) -> Self {
+        value.0
+    }
+}
+
 impl FormatDescription for OptUsize32 {
     fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(if f.alternate() {
