@@ -449,7 +449,7 @@ bitflags! {
     /// *   `"alD3dVertB4I4NU2"`
     /// *   `"alD3dVertRSkinNU2U3U3"`
     /// *   `"alD3dVertB4I4NU2U3U3"`
-    /// *   `"alD3dVertGrass"` *note*: this one isn't understood yet.
+    /// *   `"alD3dVertGrass"`
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
     pub struct VertexFormat : u32 {
         /// Mesh should bind vertex positions. Every known vertex format string includes Positions.
@@ -465,6 +465,9 @@ bitflags! {
         const Colors = 0x10;
         /// Mesh should bind bone indices and bone weights.
         const Bones = 0x20;
+        /// Mesh should bind per-quad grass card centroids (stored in the first 3 floats of the
+        /// on-disk `bone_weights` slot by `"alD3dVertGrass"` meshes).
+        const GrassCentroids = 0x40;
     }
 }
 
@@ -510,8 +513,11 @@ impl FromStr for VertexFormat {
                     | VertexFormat::Bones
             }
             "alD3dVertGrass" => {
-                // TODO: ????? what should this do
-                VertexFormat::all()
+                VertexFormat::Positions
+                    | VertexFormat::Normals
+                    | VertexFormat::TexCoords
+                    | VertexFormat::Colors
+                    | VertexFormat::GrassCentroids
             }
             _ => {
                 return Err(ChunkError::new_unanchored(
@@ -571,6 +577,12 @@ pub struct SubmeshVertexData {
     pub bone_indices: Vec<[u16; 4]>,
     /// Weight for how strongly each vertex should follow each of its four bones.
     pub bone_weights: Vec<[f32; 4]>,
+    /// Per-quad 3D centroid of the grass card each vertex belongs to, used by `"alD3dVertGrass"`
+    /// meshes (e.g. for per-card wind sway or fade).
+    ///
+    /// On disk, `"alD3dVertGrass"` reuses the 16-byte `bone_weights` slot of the fixed vertex
+    /// layout, storing `[cx, cy, cz, 0.0]`.
+    pub grass_centroids: Vec<[f32; 3]>,
 }
 
 impl SubmeshVertexData {
@@ -593,6 +605,7 @@ impl SubmeshVertexData {
             colors: Vec::with_capacity(cap(VertexFormat::Colors)),
             bone_indices: Vec::with_capacity(cap(VertexFormat::Bones)),
             bone_weights: Vec::with_capacity(cap(VertexFormat::Bones)),
+            grass_centroids: Vec::with_capacity(cap(VertexFormat::GrassCentroids)),
         }
     }
 
@@ -636,6 +649,8 @@ impl SubmeshVertexData {
             self.bone_indices.push(squash_bone_indices(vertex.bone_indices)?);
         }
         self.bone_weights.push_if(format.contains(VertexFormat::Bones), vertex.bone_weights);
+        let [cx, cy, cz, _] = vertex.bone_weights;
+        self.grass_centroids.push_if(format.contains(VertexFormat::GrassCentroids), [cx, cy, cz]);
         Ok(())
     }
 }
@@ -663,6 +678,7 @@ struct Vertex {
     color: [f32; 4],
     // Indexes into the bone_mappings array.
     bone_indices: [u32; 4],
+    // Reused as `[cx, cy, cz, 0.0]` grass card centroid in `alD3dVertGrass` submeshes.
     bone_weights: [f32; 4],
 }
 
