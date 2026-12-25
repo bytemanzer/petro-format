@@ -20,6 +20,7 @@ use petro_chunked::error::{
 use petro_chunked::minichunk::MiniChunk;
 use petro_chunked::wireformat::{Bool32, Usize16, Usize32, VecUsize32};
 use petro_chunked::{mini_chunk_map, one_of};
+use tracing::warn;
 
 use crate::context::{
     DecodingPrimitive, DecodingShaderParam, DecodingSubmesh, DecodingVertex,
@@ -235,6 +236,11 @@ pub struct Submesh {
     ///
     /// ALO files store vertex formats as a string. When parsing, we lossily convert those strings
     /// to a set of bitflags indicating which actual vertex data fields are set.
+    ///
+    /// If an exported submesh specifies a skinned vertex format (e.g. `alD3dVertRSkin*`) without an
+    /// animation bone mapping chunk (`0x00010006`), [`VertexFormat::Bones`] is stripped and a
+    /// warning is logged so the submesh is treated as unskinned/rigid (even though [`Self::shader`]
+    /// may still name an `RSkin*.fx` shader).
     pub vertex_format: VertexFormat,
     /// Vertex data buffers for this mesh.
     pub vertex_data: SubmeshVertexData,
@@ -302,7 +308,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
 
         let SubmeshHeader { num_verts, num_primitives } =
             cursor.take_chunk_data(ids::SUBMESH_INFO)?;
-        let vertex_format = cursor.take_chunk_data(ids::SUBMESH_VERTEX_FORMAT)?;
+        let mut vertex_format = cursor.take_chunk_data(ids::SUBMESH_VERTEX_FORMAT)?;
         let mut primitives = None;
         let mut vertex_data = None;
         let mut bone_mappings = None;
@@ -359,10 +365,17 @@ impl<'b> FromCursor<'b> for SubmeshData {
         }
 
         let primitives = primitives.require_chunk(ids::SUBMESH_INDEX_BUF, cursor.pos())?;
-        let vertex_data = vertex_data
+        let mut vertex_data = vertex_data
             .require("a vertex buffer chunk (0x00010005 or 0x00010007)", cursor.pos())?;
         let bone_mappings = bone_mappings.unwrap_or_default();
-        validate_bone_indices(&vertex_data.bone_indices, bone_mappings.len())?;
+        if vertex_format.contains(VertexFormat::Bones) && bone_mappings.is_empty() {
+            warn!("skinned submesh has no bone mapping table (0x00010006); demoting to unskinned");
+            vertex_format.remove(VertexFormat::Bones);
+            vertex_data.bone_indices = Vec::new();
+            vertex_data.bone_weights = Vec::new();
+        } else {
+            validate_bone_indices(&vertex_data.bone_indices, bone_mappings.len())?;
+        }
 
         Ok(Self {
             vertex_format,
