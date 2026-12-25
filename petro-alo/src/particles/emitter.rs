@@ -931,7 +931,7 @@ impl<T> Track<T> {
         TrackKey<T>: FromCursor<'b>,
     {
         let chunk: Chunk = cursor.take()?;
-        let mut keys = chunk.expect_data_with(ids::EMITTER_TRACK_DATA, "TrackData", |cursor| {
+        let keys = chunk.expect_data_with(ids::EMITTER_TRACK_DATA, "TrackData", |cursor| {
             // Each intermediate key mini-chunk is 10 bytes (2-byte mini-chunk header + 8-byte
             // TrackKey), plus the start and end keys at t = 0.0 and t = 1.0.
             let mut keys = Vec::with_capacity(cursor.len() / 10 + 2);
@@ -941,9 +941,9 @@ impl<T> Track<T> {
                 keys.push(cursor.take_mini_chunk_ctx(decoding_index(idx), ids::TRACK_DATA_KEY)?);
             }
             keys.push(TrackKey { time: 1.0, value: last });
+            keys.sort_by(|a, b| a.time.total_cmp(&b.time));
             Ok(keys)
         })?;
-        keys.sort_by(|a, b| a.time.total_cmp(&b.time));
         Ok(Self { interpolation, keys })
     }
 }
