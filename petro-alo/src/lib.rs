@@ -45,6 +45,7 @@ mod context;
 mod ids;
 pub mod model;
 pub mod particles;
+pub mod visibility;
 
 /// An ALO model or particle system.
 #[derive(Debug)]
@@ -99,13 +100,4 @@ impl<'b> FromCursor<'b> for AloFile {
             ])),
         }
     }
-}
-
-/// Visibility state of a bone or attached object.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum Visibility {
-    /// Item is visible.
-    Visible,
-    /// Item is hidden.
-    Hidden,
 }

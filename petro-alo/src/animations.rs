@@ -10,7 +10,8 @@ use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use petro_chunked::mini_chunk_map;
 use petro_chunked::wireformat::Usize32;
 
-use crate::{Visibility, ids};
+use crate::ids;
+use crate::visibility::Visibility;
 
 /// An ALA skeletal animation file, as documented in
 /// [Alamo Animation File
