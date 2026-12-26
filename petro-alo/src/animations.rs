@@ -10,7 +10,7 @@ use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use petro_chunked::mini_chunk_map;
 use petro_chunked::wireformat::Usize32;
 
-use crate::ids;
+use crate::{Visibility, ids};
 
 /// An ALA skeletal animation file, as documented in
 /// [Alamo Animation File
@@ -86,16 +86,27 @@ pub struct BoneAnimation {
     pub rotations: AnimationTrack<Quat>,
     /// Scale track in parent-bone space.
     pub scales: AnimationTrack<Vec3>,
-    /// Optional per-frame visibility flags (`true` when the bone is visible, length equal to
-    /// [`AlaFile::num_frames`]).
+    /// Visibility track for this bone across the clip.
     ///
-    /// When `None`, the bone keeps its default visibility from the model skeleton.
-    pub visibility: Option<Vec<bool>>,
-    /// Optional per-frame step-interpolation flags (length equal to [`AlaFile::num_frames`]).
+    /// When the `0x0000_1007` visibility bitmask chunk is omitted on disk, this defaults to
+    /// `AnimationTrack::Constant(Visibility::Visible)` (overriding the bone's default visibility in
+    /// the `.alo` skeleton for the duration of the clip).
+    pub visibility: AnimationTrack<Visibility>,
+    /// Per-frame step/interpolation track across the clip.
     ///
-    /// When `true` on a frame, the bone snaps rather than interpolating smoothly across that frame
-    /// transition.
-    pub step: Option<Vec<bool>>,
+    /// When the `0x0000_1008` step bitmask chunk is omitted on disk, this defaults to
+    /// `AnimationTrack::Constant(StepMode::Interpolate)`.
+    pub step: AnimationTrack<StepMode>,
+}
+
+/// Controls how a bone's transform transitions across an animation frame boundary when sampling
+/// between frames.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum StepMode {
+    /// Smoothly interpolate between frames (linear for translation/scale, spherical for rotation).
+    Interpolate,
+    /// Snap/hold discretely without interpolating across the frame transition.
+    Step,
 }
 
 /// Keyframe values for a bone transform component across an animation clip.

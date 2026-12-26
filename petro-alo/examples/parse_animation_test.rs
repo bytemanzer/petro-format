@@ -46,8 +46,8 @@ fn show_bone_anims(anims: &[BoneAnimation], all_unk: &mut BTreeSet<Option<u32>>,
             track_kind(&bone.translations),
             track_kind(&bone.rotations),
             track_kind(&bone.scales),
-            bone.visibility.as_ref().map_or(0, Vec::len),
-            bone.step.as_ref().map_or(0, Vec::len),
+            track_kind(&bone.visibility),
+            track_kind(&bone.step),
             bone.unknown_prop,
         );
     }
