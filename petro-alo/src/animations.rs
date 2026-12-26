@@ -50,41 +50,17 @@ impl<'b> FromCursor<'b> for AlaFile {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let chunk: Chunk = cursor.take()?;
         chunk.expect_chunks_with(ids::ANIMATION_ROOT, "Animation", |cursor| {
-            let header_chunk: Chunk = cursor.take()?;
-            let header_pos = header_chunk.pos();
-            let AnimationHeader {
-                num_frames,
-                fps,
-                num_bones,
-                rot_frame_size,
-                tra_frame_size,
-                sca_frame_size,
-            } = header_chunk.expect_data(ids::ANIMATION_HEADER)?;
-
-            let bone_animations = match (rot_frame_size, tra_frame_size, sca_frame_size) {
-                (None, None, None) => take_v1_bones(cursor, num_frames, num_bones)?,
-                (Some(rot_frame_size), Some(tra_frame_size), Some(sca_frame_size)) => {
-                    take_v2_bones(
-                        cursor,
-                        num_frames,
-                        num_bones,
-                        V2FrameSizes {
-                            rotation: rot_frame_size,
-                            translation: tra_frame_size,
-                            scale: sca_frame_size,
-                        },
-                    )?
-                }
-                _ => {
-                    return Err(ChunkError::new(
-                        ChunkErrorKind::InvalidChunkStructure,
-                        "animation header mixes Format #1 and Format #2 frame-size fields",
-                        header_pos,
-                    ));
-                }
+            let header: AnimationHeader = cursor.take_chunk_data(ids::ANIMATION_HEADER)?;
+            let bone_animations = match header.v2_fields()? {
+                None => take_v1_bones(cursor, header.num_frames, header.num_bones)?,
+                Some(v2) => take_v2_bones(cursor, header.num_frames, header.num_bones, v2)?,
             };
 
-            Ok(Self { num_frames, fps, bone_animations })
+            Ok(Self {
+                num_frames: header.num_frames,
+                fps: header.fps,
+                bone_animations,
+            })
         })
     }
 }
@@ -139,6 +115,21 @@ mini_chunk_map! {
         rot_frame_size: optional(ids::ANIMATION_HEADER_ROT_FRAME_SIZE) usize as Usize32,
         tra_frame_size: optional(ids::ANIMATION_HEADER_TRA_FRAME_SIZE) usize as Usize32,
         sca_frame_size: optional(ids::ANIMATION_HEADER_SCA_FRAME_SIZE) usize as Usize32,
+    }
+}
+
+impl AnimationHeader {
+    fn v2_fields(&self) -> Result<Option<V2FrameSizes>, ChunkError> {
+        match (self.rot_frame_size, self.tra_frame_size, self.sca_frame_size) {
+            (None, None, None) => Ok(None),
+            (Some(rotation), Some(translation), Some(scale)) => {
+                Ok(Some(V2FrameSizes { rotation, translation, scale }))
+            }
+            _ => Err(ChunkError::new_unanchored(
+                ChunkErrorKind::InvalidChunkStructure,
+                "animation header mixes Format #1 and Format #2 frame-size fields",
+            )),
+        }
     }
 }
 
