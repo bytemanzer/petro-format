@@ -1,6 +1,29 @@
 //! Provides support for reading (but not writing) Petroglyph's ALO model/particle files and ALA
-//! animation files. Based on Mike Lankamps's excellent documentation of these formats at
+//! animation files. Based on Mike Lankamp's excellent documentation of these formats at
 //! [modtools.petrolution.net](https://modtools.petrolution.net/).
+//!
+//! This library is somewhat opinionated about how it parses. Rather than providing the full raw
+//! format in the file, we interpret some fields and combine some sections that have multiple
+//! versions to make things simpler for the reader. We also adjust some types occasionally, to
+//! better match what is needed by Bevy (specifically, bone indices on a vertex are u16 instead of
+//! u32 like on disk).
+//!
+//! ALO files (model or particle) are represented by [`AloFile`]. This type provides a single
+//! [`parse`][AloFile::parse] function which works on in-memory bytes and can parse either models or
+//! particle systems. Some model files provided by mods have trailing garbage data (likely due to a
+//! bug in a community-developed model exporter), so `AloFile` also provides
+//! [`parse_allow_trailing`][AloFile::parse_allow_trailing], which doesn't reject the trailing
+//! garbage data.
+//!
+//! If you know for sure that the file you are trying to parse is a model or particle, you can also
+//! directly parse as [`AloModel`] or [`AloParticles`], which each provide their own `parse`
+//! functions.
+//!
+//! For ALA animation files, we have [`AlaFile`], which similarly provides a
+//! [`parse`][AlaFile::parse] function.
+//!
+//! The parsed data is largely presented as structs with `pub` fields, so you can find and take the
+//! data you need.
 
 use std::fmt;
 

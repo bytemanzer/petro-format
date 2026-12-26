@@ -3,6 +3,7 @@ name = "petro-alo"
 version = "0.1.1"
 edition = "2024"
 description = "Parser for Petroglyph ALO model/particle files and ALA animation files"
+readme = "README.md"
 license.workspace = true
 keywords = ["gamedev", "petroglyph", "alo+file", "ala+file"]
 categories.workspace = true

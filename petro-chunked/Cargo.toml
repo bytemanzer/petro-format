@@ -3,6 +3,7 @@ name = "petro-chunked"
 version = "0.2.1"
 edition = "2024"
 description = "Low-level helper for building parsers for Petroglyph's chunked file formats"
+readme = "README.md"
 license.workspace = true
 keywords = ["gamedev", "petroglyph", "chunked+file"]
 categories.workspace = true
