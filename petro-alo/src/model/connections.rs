@@ -75,13 +75,17 @@ mini_chunk_map! {
     }
 
     /// A proxy connection.
+    ///
+    /// Note that `hidden` (`0x07`) and `alt_decrease_stay_hidden` (`0x08`) are omitted in older
+    /// Empire at War models even though the format specification doesn't explicitly mark them
+    /// optional; both default to `false` when absent.
     pub(crate) struct ProxyConnection("a proxy to connect to a bone") {
         pub(crate) name: required(ids::CONNECTION_PROXY_NAME) String,
         pub(crate) bone: required(ids::CONNECTION_PROXY_BONE) usize as Usize32,
-        pub(crate) hidden: required(ids::CONNECTION_PROXY_HIDDEN) bool as Bool32,
+        pub(crate) hidden: optional(ids::CONNECTION_PROXY_HIDDEN) bool as Bool32,
         /// When the Alt level of a model is reduced, don't show this proxy. Only show it when the alt
         /// level is reached by increasing alt level.
-        pub(crate) alt_decrease_stay_hidden: required(ids::CONNECTION_PROXY_ADSH) bool as Bool32,
+        pub(crate) alt_decrease_stay_hidden: optional(ids::CONNECTION_PROXY_ADSH) bool as Bool32,
     }
 
     /// A dazzle connection.
@@ -109,7 +113,11 @@ impl From<ProxyConnection> for Proxy {
             name, hidden, alt_decrease_stay_hidden, ..
         }: ProxyConnection,
     ) -> Self {
-        Self { name, hidden, alt_decrease_stay_hidden }
+        Self {
+            name,
+            hidden: hidden.unwrap_or(false),
+            alt_decrease_stay_hidden: alt_decrease_stay_hidden.unwrap_or(false),
+        }
     }
 }
 
