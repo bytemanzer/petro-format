@@ -7,10 +7,11 @@ use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
 use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use petro_chunked::one_of;
-use petro_chunked::wireformat::{Bool32, OptUsize32, TransformMat, Usize32};
+use petro_chunked::wireformat::{OptUsize32, TransformMat, Usize32};
 
 use crate::context::DecodingBone;
 use crate::ids;
+use crate::visibility::{Visibility, Visible32};
 
 /// The Skeleton from an ALO file.
 #[derive(Default, Debug)]
@@ -112,8 +113,8 @@ pub struct Bone {
     /// Every bone other than the first (root) will have a parent, and that parent will be at a
     /// lower index than the index of the child bone.
     pub parent: Option<usize>,
-    /// Whether things attached to the bone are visible initially.
-    pub visible: bool,
+    /// Initial visibility of things attached to this bone.
+    pub visibility: Visibility,
     /// Billboard mode of this bone.
     pub billboard: BillboardMode,
     /// Matrix which transforms from this bone to the parent bone.
@@ -138,14 +139,14 @@ impl<'b> FromCursor<'b> for Bone {
             cursor.take_chunk_data_ctx(decoding_field("name"), ids::BONE_NAME)?;
         let BoneData {
             parent,
-            visible,
+            visibility,
             billboard,
             local_to_parent,
         } = cursor.take_ctx("while decoding bone data")?;
         Ok(Bone {
             name,
             parent,
-            visible,
+            visibility,
             billboard,
             local_to_parent,
             local_to_global: local_to_parent,
@@ -183,8 +184,8 @@ struct BoneData {
     ///
     /// Every bone other than the first (root) will have a parent.
     pub parent: Option<usize>,
-    /// Whether things attached to the bone are visible.
-    pub visible: bool,
+    /// Initial visibility of things attached to the bone.
+    pub visibility: Visibility,
     /// TODO: figure out how to interpet the billboard flags.
     pub billboard: BillboardMode,
     /// Matrix which transforms from this bone to the parent bone.
@@ -231,11 +232,11 @@ impl FormatDescription for BoneDataV1 {
 impl<'b> FromCursor<'b> for BoneDataV1 {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
-        let Bool32(visible) = cursor.take_ctx(decoding_field("visible"))?;
+        let Visible32(visibility) = cursor.take_ctx(decoding_field("visible"))?;
         let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
         Ok(BoneDataV1(BoneData {
             parent,
-            visible,
+            visibility,
             billboard: BillboardMode::Disable,
             local_to_parent,
         }))
@@ -258,12 +259,12 @@ impl FormatDescription for BoneDataV2 {
 impl<'b> FromCursor<'b> for BoneDataV2 {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
-        let Bool32(visible) = cursor.take_ctx(decoding_field("visible"))?;
+        let Visible32(visibility) = cursor.take_ctx(decoding_field("visible"))?;
         let billboard = cursor.take_ctx(decoding_field("billboard"))?;
         let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
         Ok(BoneDataV2(BoneData {
             parent,
-            visible,
+            visibility,
             billboard,
             local_to_parent,
         }))
@@ -284,8 +285,8 @@ pub struct Proxy {
     /// is typically used for things like smoke particle effects which are shown when the model is
     /// damaged, with higher alt numbers meaning more damage.
     pub name: String,
-    /// Whether this proxy is initially hidden.
-    pub hidden: bool,
+    /// Initial visibility of this proxy.
+    pub visibility: Visibility,
     /// For an ALT proxy, don't make the proxy visible when the alt-level changes to the target alt
     /// by decreasing. This is often used for damage explosion effects; the explosion for damage
     /// level 2 should happen once when the object is damaged from alternate level 1 to alternate
@@ -321,8 +322,8 @@ pub struct Dazzle {
     pub display: DazzleDisplay,
     /// Whether this dazzle is only shown during in-game night time.
     pub night_only: bool,
-    /// Whether this dazzle is initially hidden.
-    pub hidden: bool,
+    /// Initial visibility of this dazzle.
+    pub visibility: Visibility,
 }
 
 /// Periodic visibility behavior of a [`Dazzle`].
