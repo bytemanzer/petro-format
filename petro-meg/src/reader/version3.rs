@@ -30,7 +30,7 @@ pub(crate) struct ReadStateV3 {
     pub(super) encrypted: bool,
     /// Start offset of file data.
     pub(super) data_start: u32,
-    /// Number of file names in the filenames table.todo!()
+    /// Number of file names in the filenames table.
     pub(super) num_filenames: u32,
     /// Number of file entries. Should be the same as num_filenames.
     pub(super) num_files: u32,
