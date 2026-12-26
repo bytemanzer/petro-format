@@ -149,22 +149,14 @@ pub const EMITTER_CONN_BIRTH: u8 = 0x39;
 pub const EMITTER_SECONDARY_TEX: u32 = 0x0000_0045;
 
 // ALA Chunk IDs:
-#[allow(dead_code)]
 pub const ANIMATION_ROOT: u32 = 0x0000_1000;
-#[allow(dead_code)]
 pub const ANIMATION_HEADER: u32 = 0x0000_1001;
-#[allow(dead_code)]
 pub const ANIMATION_HEADER_NUM_FRAMES: u8 = 0x01;
-#[allow(dead_code)]
 pub const ANIMATION_HEADER_FPS: u8 = 0x02;
-#[allow(dead_code)]
 pub const ANIMATION_HEADER_NUM_BONES: u8 = 0x03;
-#[allow(dead_code)]
-pub const ANIMATION_HEADER_ROT_FRAME_SIZE: u8 = 0x11;
-#[allow(dead_code)]
-pub const ANIMATION_HEADER_TRA_FRAME_SIZE: u8 = 0x12;
-#[allow(dead_code)]
-pub const ANIMATION_HEADER_SCA_FRAME_SIZE: u8 = 0x13;
+pub const ANIMATION_HEADER_ROT_FRAME_SIZE: u8 = 0x0b;
+pub const ANIMATION_HEADER_TRA_FRAME_SIZE: u8 = 0x0c;
+pub const ANIMATION_HEADER_SCA_FRAME_SIZE: u8 = 0x0d;
 #[allow(dead_code)]
 pub const ANIMATION_BONE_DATA: u32 = 0x0000_1002;
 #[allow(dead_code)]
