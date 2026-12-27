@@ -232,7 +232,7 @@ impl FormatDescription for BoneDataV1 {
 impl<'b> FromCursor<'b> for BoneDataV1 {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
-        let Visible32(visibility) = cursor.take_ctx(decoding_field("visibility"))?;
+        let Visible32(visibility) = cursor.take_ctx(decoding_field("visible"))?;
         let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
         Ok(BoneDataV1(BoneData {
             parent,
@@ -259,7 +259,7 @@ impl FormatDescription for BoneDataV2 {
 impl<'b> FromCursor<'b> for BoneDataV2 {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let OptUsize32(parent) = cursor.take_ctx(decoding_field("parent"))?;
-        let Visible32(visibility) = cursor.take_ctx(decoding_field("visibility"))?;
+        let Visible32(visibility) = cursor.take_ctx(decoding_field("visible"))?;
         let billboard = cursor.take_ctx(decoding_field("billboard"))?;
         let TransformMat(local_to_parent) = cursor.take_ctx(decoding_field("local_to_parent"))?;
         Ok(BoneDataV2(BoneData {
