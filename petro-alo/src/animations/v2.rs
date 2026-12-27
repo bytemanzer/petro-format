@@ -3,7 +3,14 @@
 use petro_chunked::cursor::Cursor;
 use petro_chunked::error::ChunkError;
 
-use super::{BoneAnimation, V2FrameSizes};
+use super::BoneAnimation;
+
+/// Per-frame scalar counts declared in a Format #2 animation header.
+pub(super) struct V2FrameSizes {
+    pub rotation: usize,
+    pub translation: usize,
+    pub scale: usize,
+}
 
 /// Decodes Format #2 per-bone headers (`0x0000_1002`) and shared packed track buffers
 /// (`0x0000_1009`..=`0x0000_100b`).

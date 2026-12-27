@@ -135,11 +135,11 @@ mini_chunk_map! {
 }
 
 impl AnimationHeader {
-    fn v2_fields(&self) -> Result<Option<V2FrameSizes>, ChunkError> {
+    fn v2_fields(&self) -> Result<Option<v2::V2FrameSizes>, ChunkError> {
         match (self.rot_frame_size, self.tra_frame_size, self.sca_frame_size) {
             (None, None, None) => Ok(None),
             (Some(rotation), Some(translation), Some(scale)) => {
-                Ok(Some(V2FrameSizes { rotation, translation, scale }))
+                Ok(Some(v2::V2FrameSizes { rotation, translation, scale }))
             }
             _ => Err(ChunkError::new_unanchored(
                 ChunkErrorKind::InvalidChunkStructure,
@@ -147,11 +147,4 @@ impl AnimationHeader {
             )),
         }
     }
-}
-
-/// Per-frame scalar counts declared in a Format #2 [`AnimationHeader`].
-pub(super) struct V2FrameSizes {
-    pub rotation: usize,
-    pub translation: usize,
-    pub scale: usize,
 }
