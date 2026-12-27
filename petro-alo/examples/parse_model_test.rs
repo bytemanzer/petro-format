@@ -88,9 +88,9 @@ fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
     for (idx, bone) in bones.iter().enumerate() {
         if bone.parent == parent {
             println!(
-                "{indent}{}: vis={} bb={:?} pos={:?}",
+                "{indent}{}: vis={:?} bb={:?} pos={:?}",
                 bone.name,
-                bone.visible,
+                bone.visibility,
                 bone.billboard,
                 bone.local_to_global.w_axis.xyz()
             );
@@ -104,8 +104,8 @@ fn show_bones(bones: &[Bone], parent: Option<usize>, indent: Indent) {
 fn show_proxies(proxies: &[Proxy], indent: Indent) {
     for proxy in proxies {
         println!(
-            "{indent}Attached: {}, hidden={}, adsh={}",
-            proxy.name, proxy.hidden, proxy.alt_decrease_stay_hidden
+            "{indent}Attached: {}, vis={:?}, adsh={}",
+            proxy.name, proxy.visibility, proxy.alt_decrease_stay_hidden
         );
     }
 }
@@ -113,7 +113,7 @@ fn show_proxies(proxies: &[Proxy], indent: Indent) {
 fn show_dazzles(dazzles: &[petro_alo::model::skeleton::Dazzle], indent: Indent) {
     for dazzle in dazzles {
         println!(
-            "{indent}Dazzle: {}, color={:?}, radius={}, tex={:?} ({}/{}), display={:?}, hidden={}",
+            "{indent}Dazzle: {}, color={:?}, radius={}, tex={:?} ({}/{}), display={:?}, vis={:?}",
             dazzle.name,
             dazzle.color,
             dazzle.radius,
@@ -121,7 +121,7 @@ fn show_dazzles(dazzles: &[petro_alo::model::skeleton::Dazzle], indent: Indent) 
             dazzle.tile_idx,
             dazzle.num_tiles,
             dazzle.display,
-            dazzle.hidden
+            dazzle.visibility
         );
     }
 }
@@ -149,7 +149,7 @@ fn show_mesh(
     indent: Indent,
 ) {
     print!("{indent}Mesh {}:", mesh.name);
-    if mesh.hidden {
+    if mesh.visibility.is_hidden() {
         print!(" Hidden");
     }
     if mesh.collision_enabled {

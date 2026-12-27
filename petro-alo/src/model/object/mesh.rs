@@ -27,6 +27,7 @@ use crate::context::{
     ValidatingVertexBoneIdx,
 };
 use crate::ids;
+use crate::visibility::{Hidden32, Visibility};
 
 /// A mesh in an ALO model.
 ///
@@ -46,8 +47,8 @@ pub struct Mesh {
     pub name: String,
     /// Bounding box of the mesh.
     pub bounds: BoundingBox,
-    /// Whether the mesh is (initially) hidden.
-    pub hidden: bool,
+    /// Initial visibility of the mesh.
+    pub visibility: Visibility,
     /// Whether this mesh is used for collision. If true, the submeshes will have collision trees.
     pub collision_enabled: bool,
     /// Submeshes which make up this mesh.
@@ -69,7 +70,7 @@ impl<'b> FromCursor<'b> for Mesh {
         let MeshInfo {
             submesh_count,
             bounds,
-            hidden,
+            visibility,
             collision_enabled,
         } = cursor.take_chunk_data_ctx("decoding mesh info", ids::MESH_INFO)?;
         let mut submeshes = Vec::new();
@@ -95,7 +96,7 @@ impl<'b> FromCursor<'b> for Mesh {
         Ok(Mesh {
             name,
             bounds,
-            hidden,
+            visibility,
             collision_enabled,
             submeshes,
             // Parent bones will be attached later, when reading the connections chunk.
@@ -133,8 +134,8 @@ struct MeshInfo {
     submesh_count: usize,
     /// Bounding box of the mesh.
     bounds: BoundingBox,
-    /// Whether the mesh is initially hidden.
-    hidden: bool,
+    /// Initial visibility of the mesh.
+    visibility: Visibility,
     /// Whether the mesh supports collision (submeshes have collision trees).
     collision_enabled: bool,
 }
@@ -154,13 +155,13 @@ impl<'b> FromCursor<'b> for MeshInfo {
         let Usize32(submesh_count) = cursor.take_ctx(decoding_field("submesh_count"))?;
         let bounds = cursor.take_ctx(decoding_field("bounds"))?;
         cursor.skip_ctx("while skipping unused middle field", 4)?;
-        let Bool32(hidden) = cursor.take_ctx(decoding_field("hidden"))?;
+        let Hidden32(visibility) = cursor.take_ctx(decoding_field("hidden"))?;
         let Bool32(collision_enabled) = cursor.take_ctx(decoding_field("collision_enabled"))?;
         cursor.skip_ctx("while skipping trailing padding", 88)?;
         Ok(MeshInfo {
             submesh_count,
             bounds,
-            hidden,
+            visibility,
             collision_enabled,
         })
     }
