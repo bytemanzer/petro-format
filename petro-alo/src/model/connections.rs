@@ -77,14 +77,14 @@ mini_chunk_map! {
 
     /// A proxy connection.
     ///
-    /// Note that `hidden` (`0x07`) and `alt_decrease_stay_hidden` (`0x08`) are omitted in older
-    /// Empire at War models even though the format specification doesn't explicitly mark them
-    /// optional; when absent, `hidden` defaults to [`Visibility::Visible`] and
-    /// `alt_decrease_stay_hidden` defaults to `false`.
+    /// Note that `visibility` (`0x07`, stored on disk as a hidden flag) and
+    /// `alt_decrease_stay_hidden` (`0x08`) are omitted in older Empire at War models even though
+    /// the format specification doesn't explicitly mark them optional; when absent, `visibility`
+    /// defaults to [`Visibility::Visible`] and `alt_decrease_stay_hidden` defaults to `false`.
     pub(crate) struct ProxyConnection("a proxy to connect to a bone") {
         pub(crate) name: required(ids::CONNECTION_PROXY_NAME) String,
         pub(crate) bone: required(ids::CONNECTION_PROXY_BONE) usize as Usize32,
-        pub(crate) hidden: optional(ids::CONNECTION_PROXY_HIDDEN) Visibility as Hidden32,
+        pub(crate) visibility: optional(ids::CONNECTION_PROXY_HIDDEN) Visibility as Hidden32,
         /// When the Alt level of a model is reduced, don't show this proxy. Only show it when the alt
         /// level is reached by increasing alt level.
         pub(crate) alt_decrease_stay_hidden: optional(ids::CONNECTION_PROXY_ADSH) bool as Bool32,
@@ -104,7 +104,7 @@ mini_chunk_map! {
         pub(crate) night_only: required(ids::CONNECTION_DAZZLE_NIGHT_ONLY) bool as Bool32,
         pub(crate) bone: required(ids::CONNECTION_DAZZLE_BONE) usize as Usize32,
         pub(crate) name: required(ids::CONNECTION_DAZZLE_NAME) String,
-        pub(crate) hidden: required(ids::CONNECTION_DAZZLE_HIDDEN) Visibility as Hidden32,
+        pub(crate) visibility: required(ids::CONNECTION_DAZZLE_HIDDEN) Visibility as Hidden32,
         pub(crate) bias: optional(ids::CONNECTION_DAZZLE_BIAS) f32,
     }
 }
@@ -112,12 +112,15 @@ mini_chunk_map! {
 impl From<ProxyConnection> for Proxy {
     fn from(
         ProxyConnection {
-            name, hidden, alt_decrease_stay_hidden, ..
+            name,
+            visibility,
+            alt_decrease_stay_hidden,
+            ..
         }: ProxyConnection,
     ) -> Self {
         Self {
             name,
-            visibility: hidden.unwrap_or(Visibility::Visible),
+            visibility: visibility.unwrap_or(Visibility::Visible),
             alt_decrease_stay_hidden: alt_decrease_stay_hidden.unwrap_or(false),
         }
     }
@@ -137,7 +140,7 @@ impl From<DazzleConnection> for Dazzle {
             phase,
             night_only,
             name,
-            hidden,
+            visibility,
             bias,
             ..
         }: DazzleConnection,
@@ -161,7 +164,7 @@ impl From<DazzleConnection> for Dazzle {
             tile_idx: UVec2::new(tile_x, tile_y),
             display,
             night_only,
-            visibility: hidden,
+            visibility,
         }
     }
 }

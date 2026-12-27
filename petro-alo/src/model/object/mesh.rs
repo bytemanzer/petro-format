@@ -155,7 +155,7 @@ impl<'b> FromCursor<'b> for MeshInfo {
         let Usize32(submesh_count) = cursor.take_ctx(decoding_field("submesh_count"))?;
         let bounds = cursor.take_ctx(decoding_field("bounds"))?;
         cursor.skip_ctx("while skipping unused middle field", 4)?;
-        let Hidden32(visibility) = cursor.take_ctx(decoding_field("hidden"))?;
+        let Hidden32(visibility) = cursor.take_ctx(decoding_field("visibility"))?;
         let Bool32(collision_enabled) = cursor.take_ctx(decoding_field("collision_enabled"))?;
         cursor.skip_ctx("while skipping trailing padding", 88)?;
         Ok(MeshInfo {
