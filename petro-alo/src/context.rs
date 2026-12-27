@@ -205,3 +205,16 @@ impl Display for ValidatingEmitter {
         write!(f, "while validating emitter {}", self.0)
     }
 }
+
+/// Context message saying the bone animation index being decoded.
+#[derive(Debug)]
+pub(crate) struct DecodingBoneAnimation(
+    /// Index of the bone animation being decoded.
+    pub usize,
+);
+
+impl Display for DecodingBoneAnimation {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while decoding bone animation {}", self.0)
+    }
+}
