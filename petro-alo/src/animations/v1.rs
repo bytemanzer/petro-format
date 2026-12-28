@@ -1,10 +1,10 @@
 //! Format #1 (Star Wars: Empire at War) per-bone animation chunk decoding.
 
-use glam::{Quat, Vec3};
+use glam::Vec3;
 use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::Cursor;
-use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::{NamedChunk, named_chunk};
+use petro_chunked::error::{ChunkError, RequireExt as _};
 use petro_chunked::wireformat::Usize32;
 use petro_chunked::{mini_chunk_map, one_of};
 
@@ -95,7 +95,7 @@ fn take_bone_body(cursor: &mut Cursor<'_>, num_frames: usize) -> Result<BoneAnim
                 })?;
             }
             _ => {
-                return Err(chunk.expected(one_of!(TRANS, SCALE, ROT, VIS, STEP)));
+                return Err(chunk.expected(one_of![TRANS, SCALE, ROT, VIS, STEP]));
             }
         }
     }
@@ -105,7 +105,7 @@ fn take_bone_body(cursor: &mut Cursor<'_>, num_frames: usize) -> Result<BoneAnim
         bone_index: header.bone_index,
         unknown_prop: header.unknown_prop,
         translations: translations.unwrap_or(AnimationTrack::Constant(header.trans_offset)),
-        rotations: rotations.unwrap_or(AnimationTrack::Constant(Quat::IDENTITY)),
+        rotations: rotations.require(ROT, cursor.pos())?,
         scales: scales.unwrap_or(AnimationTrack::Constant(header.scale_offset)),
         visibility: visibility.unwrap_or(AnimationTrack::Constant(Visibility::Visible)),
         step: step.unwrap_or(AnimationTrack::Constant(StepMode::Interpolate)),
