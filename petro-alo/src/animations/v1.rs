@@ -18,7 +18,7 @@ use super::tracks::{
 use super::{AnimationTrack, BoneAnimation, StepMode};
 
 mini_chunk_map! {
-    struct BoneHeader("a Format #1 bone animation header") {
+    struct BoneHeaderV1("a Format #1 bone animation header") {
         name: required(ids::ANIMATION_BONE_DATA_HEADER_NAME) String,
         bone_index: required(ids::ANIMATION_BONE_DATA_HEADER_IDX) usize as Usize32,
         trans_offset: required(ids::ANIMATION_BONE_DATA_HEADER_TRANS_OFFSET) Vec3,
@@ -35,7 +35,7 @@ pub(super) fn take_bones(
     num_frames: usize,
     num_bones: usize,
 ) -> Result<Vec<BoneAnimation>, ChunkError> {
-    let mut bones = Vec::with_capacity(num_bones.min(cursor.len() / 8));
+    let mut bones = Vec::with_capacity(num_bones);
     for idx in 0..num_bones {
         let bone = cursor.take_with_ctx(DecodingBoneAnimation(idx), |cursor| {
             let chunk: Chunk = cursor.take()?;
@@ -55,7 +55,7 @@ fn take_bone_body(cursor: &mut Cursor<'_>, num_frames: usize) -> Result<BoneAnim
     const VIS: NamedChunk<&str> = named_chunk(ids::ANIMATION_BONE_VISIBILITY, "Visibility");
     const STEP: NamedChunk<&str> = named_chunk(ids::ANIMATION_BONE_STEP, "Step");
 
-    let header: BoneHeader = cursor.take_chunk_data(ids::ANIMATION_BONE_DATA_HEADER)?;
+    let header: BoneHeaderV1 = cursor.take_chunk_data(ids::ANIMATION_BONE_DATA_HEADER)?;
     let mut translations = None;
     let mut scales = None;
     let mut rotations = None;

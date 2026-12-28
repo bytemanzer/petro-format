@@ -12,43 +12,31 @@ use crate::visibility::Visibility;
 use super::{AnimationTrack, StepMode};
 
 /// Decodes a contiguous per-bone track chunk containing either `1` constant sample or `num_frames`
-/// quantized samples of wire type `R`, collapsing uniform runs to [`AnimationTrack::Constant`]
-/// without allocating a `Vec`.
+/// quantized samples of wire type `R`.
 pub(super) fn take_sampled_track<'b, R, T>(
     cursor: &mut Cursor<'b>,
     num_frames: usize,
     mut decode: impl FnMut(R) -> T,
 ) -> Result<AnimationTrack<T>, ChunkError>
 where
-    R: FromCursor<'b> + Copy + Eq,
-    T: Copy,
+    R: FromCursor<'b>,
 {
     if num_frames == 0 {
         return Ok(AnimationTrack::Frames(Vec::new()));
     }
 
-    let elem_size = size_of::<R>();
     let first_raw: R = cursor.take_ctx(decoding_index(0))?;
     if cursor.is_empty() {
         return Ok(AnimationTrack::Constant(decode(first_raw)));
     }
 
+    let mut frames = Vec::with_capacity(num_frames);
+    frames.push(decode(first_raw));
     for idx in 1..num_frames {
         let raw: R = cursor.take_ctx(decoding_index(idx))?;
-        if raw != first_raw {
-            let cap = num_frames.min(idx + 1 + cursor.len() / elem_size);
-            let mut frames = Vec::with_capacity(cap);
-            frames.resize(idx, decode(first_raw));
-            frames.push(decode(raw));
-            for rem_idx in (idx + 1)..num_frames {
-                let rem_raw: R = cursor.take_ctx(decoding_index(rem_idx))?;
-                frames.push(decode(rem_raw));
-            }
-            return Ok(AnimationTrack::Frames(frames));
-        }
+        frames.push(decode(raw));
     }
-
-    Ok(AnimationTrack::Constant(decode(first_raw)))
+    Ok(AnimationTrack::Frames(frames))
 }
 
 /// Decodes a `0x0000_1007` per-frame visibility bitmask chunk (`1` = [`Visibility::Visible`],

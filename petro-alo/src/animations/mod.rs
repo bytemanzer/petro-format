@@ -58,7 +58,9 @@ impl<'b> FromCursor<'b> for AlaFile {
             let header: AnimationHeader = cursor.take_chunk_data(ids::ANIMATION_HEADER)?;
             let bone_animations = match header.v2_fields()? {
                 None => v1::take_bones(cursor, header.num_frames, header.num_bones)?,
-                Some(v2) => v2::take_bones(cursor, header.num_frames, header.num_bones, v2)?,
+                Some(frame_sizes) => {
+                    v2::take_bones(cursor, header.num_frames, header.num_bones, frame_sizes)?
+                }
             };
 
             Ok(Self {
