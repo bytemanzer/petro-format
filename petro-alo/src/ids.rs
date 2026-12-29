@@ -157,21 +157,17 @@ pub const ANIMATION_HEADER_NUM_BONES: u8 = 0x03;
 pub const ANIMATION_HEADER_ROT_FRAME_SIZE: u8 = 0x0b;
 pub const ANIMATION_HEADER_TRA_FRAME_SIZE: u8 = 0x0c;
 pub const ANIMATION_HEADER_SCA_FRAME_SIZE: u8 = 0x0d;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA: u32 = 0x0000_1002;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER: u32 = 0x0000_1003;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_NAME: u8 = 0x04;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_IDX: u8 = 0x05;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_TRANS_OFFSET: u8 = 0x06;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_TRANS_SCALE: u8 = 0x07;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_SCALE_OFFSET: u8 = 0x08;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_SCALE_SCALE: u8 = 0x09;
-#[allow(dead_code)]
 pub const ANIMATION_BONE_DATA_HEADER_UNKNOWN: u8 = 0x0a;
+pub const ANIMATION_BONE_TRANS: u32 = 0x0000_1004;
+pub const ANIMATION_BONE_SCALE: u32 = 0x0000_1005;
+pub const ANIMATION_BONE_ROT: u32 = 0x0000_1006;
+pub const ANIMATION_BONE_VISIBILITY: u32 = 0x0000_1007;
+pub const ANIMATION_BONE_STEP: u32 = 0x0000_1008;

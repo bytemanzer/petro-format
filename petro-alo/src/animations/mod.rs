@@ -13,6 +13,10 @@ use petro_chunked::wireformat::Usize32;
 use crate::ids;
 use crate::visibility::Visibility;
 
+mod tracks;
+mod v1;
+mod v2;
+
 /// An ALA skeletal animation file, as documented in
 /// [Alamo Animation File
 /// Format](https://modtools.petrolution.net/file-formats/ala-animation-format.html).
@@ -53,8 +57,10 @@ impl<'b> FromCursor<'b> for AlaFile {
         chunk.expect_chunks_with(ids::ANIMATION_ROOT, "Animation", |cursor| {
             let header: AnimationHeader = cursor.take_chunk_data(ids::ANIMATION_HEADER)?;
             let bone_animations = match header.v2_fields()? {
-                None => take_v1_bones(cursor, header.num_frames, header.num_bones)?,
-                Some(v2) => take_v2_bones(cursor, header.num_frames, header.num_bones, v2)?,
+                None => v1::take_bones(cursor, header.num_frames, header.num_bones)?,
+                Some(frame_sizes) => {
+                    v2::take_bones(cursor, header.num_frames, header.num_bones, frame_sizes)?
+                }
             };
 
             Ok(Self {
@@ -131,11 +137,11 @@ mini_chunk_map! {
 }
 
 impl AnimationHeader {
-    fn v2_fields(&self) -> Result<Option<V2FrameSizes>, ChunkError> {
+    fn v2_fields(&self) -> Result<Option<v2::FrameSizes>, ChunkError> {
         match (self.rot_frame_size, self.tra_frame_size, self.sca_frame_size) {
             (None, None, None) => Ok(None),
             (Some(rotation), Some(translation), Some(scale)) => {
-                Ok(Some(V2FrameSizes { rotation, translation, scale }))
+                Ok(Some(v2::FrameSizes { rotation, translation, scale }))
             }
             _ => Err(ChunkError::new_unanchored(
                 ChunkErrorKind::InvalidChunkStructure,
@@ -143,34 +149,4 @@ impl AnimationHeader {
             )),
         }
     }
-}
-
-/// Per-frame scalar counts declared in a Format #2 [`AnimationHeader`].
-struct V2FrameSizes {
-    rotation: usize,
-    translation: usize,
-    scale: usize,
-}
-
-/// Decodes Format #1 per-bone animation chunks (`0x0000_1002`).
-fn take_v1_bones(
-    cursor: &mut Cursor<'_>,
-    num_frames: usize,
-    num_bones: usize,
-) -> Result<Vec<BoneAnimation>, ChunkError> {
-    let _ = (cursor, num_frames, num_bones);
-    todo!("decode Format #1 per-bone animation chunks")
-}
-
-/// Decodes Format #2 per-bone headers (`0x0000_1002`) and shared packed track buffers
-/// (`0x0000_1009`..=`0x0000_100b`).
-fn take_v2_bones(
-    cursor: &mut Cursor<'_>,
-    num_frames: usize,
-    num_bones: usize,
-    frame_sizes: V2FrameSizes,
-) -> Result<Vec<BoneAnimation>, ChunkError> {
-    let V2FrameSizes { rotation, translation, scale } = frame_sizes;
-    let _ = (cursor, num_frames, num_bones, rotation, translation, scale);
-    todo!("decode Format #2 bone headers and shared packed tracks")
 }
