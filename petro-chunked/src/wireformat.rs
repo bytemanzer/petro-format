@@ -256,6 +256,45 @@ impl<'b> FromCursor<'b> for VecUsize32 {
     }
 }
 
+/// An optional index, packed as 16 bits on the wire. As a special case, a value of `0xFFFF`
+/// (`u16::MAX` / `-1i16`) means `None`.
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
+pub struct OptUsize16(pub Option<usize>);
+
+impl From<Option<usize>> for OptUsize16 {
+    fn from(value: Option<usize>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<OptUsize16> for Option<usize> {
+    fn from(value: OptUsize16) -> Self {
+        value.0
+    }
+}
+
+impl FormatDescription for OptUsize16 {
+    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(if f.alternate() {
+            "an optional usize packed as a 16-bit integer, with u16::MAX meaning None"
+        } else {
+            "OptUsize16"
+        })
+    }
+}
+
+impl<'b> FromCursor<'b> for OptUsize16 {
+    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
+        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
+        let val = u16::from_le_bytes(*bytes);
+        if val == u16::MAX {
+            Ok(OptUsize16(None))
+        } else {
+            Ok(OptUsize16(Some(val.into())))
+        }
+    }
+}
+
 /// An optional index, packed as 32 bits on the wire. As a special case, a value of 0xFFFFFFFF means
 /// `None`.
 ///

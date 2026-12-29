@@ -1,14 +1,13 @@
 //! Format #2 (Forces of Corruption / Universe at War) shared packed-track animation decoding.
 
-use std::fmt;
-
 use glam::Vec3;
 use petro_chunked::chunk::Chunk;
-use petro_chunked::cursor::{Cursor, CursorPosContext as _, FromCursor};
-use petro_chunked::error::message::{FormatDescription, NamedChunk, named_chunk};
-use petro_chunked::error::{ChunkError, ChunkErrorKind};
-use petro_chunked::wireformat::Usize32;
+use petro_chunked::cursor::Cursor;
+use petro_chunked::error::message::{NamedChunk, named_chunk};
+use petro_chunked::error::{ChunkError, ChunkErrorKind, for_each_unanchored_ctx};
+use petro_chunked::wireformat::{OptUsize16, Usize32};
 use petro_chunked::{mini_chunk_map, one_of};
+use tracing::warn;
 
 use crate::context::{DecodingBoneAnimation, ValidatingBoneAnimation};
 use crate::ids;
@@ -16,6 +15,8 @@ use crate::visibility::Visibility;
 
 use super::tracks::{dequantize_quat, dequantize_vec3, take_step_track, take_visibility_track};
 use super::{AnimationTrack, BoneAnimation, StepMode};
+
+const SCALAR_BYTES: usize = size_of::<u16>();
 
 /// Per-frame scalar counts declared in a Format #2 animation header.
 pub(super) struct FrameSizes {
@@ -55,16 +56,17 @@ pub(super) fn take_bones(
 
     let mut pending_bones = Vec::with_capacity(num_bones);
     for idx in 0..num_bones {
-        let pos = cursor.pos();
         let pending = cursor.take_with_ctx(DecodingBoneAnimation(idx), |cursor| {
             let chunk: Chunk = cursor.take()?;
             chunk.expect_chunks_with(ids::ANIMATION_BONE_DATA, "BoneData", |cursor| {
-                take_pending_bone(cursor, pos, num_frames)
+                take_pending_bone(cursor, num_frames)
             })
         })?;
         pending_bones.push(pending);
     }
 
+    // Exporters omit any packed track chunk whose component has no animated bones (and typically
+    // emit `0x100a` translations before `0x1009` rotations when both are present).
     let mut packed_rot = None;
     let mut packed_trans = None;
     let mut packed_scale = None;
@@ -100,26 +102,22 @@ pub(super) fn take_bones(
 
     let end_pos = cursor.pos();
     let packed_rot = packed_rot
-        .unwrap_or_else(|| PackedBuffer::empty(end_pos, frame_sizes.rotation, "rotation"));
+        .unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.rotation, "rotation"));
     let packed_trans = packed_trans
-        .unwrap_or_else(|| PackedBuffer::empty(end_pos, frame_sizes.translation, "translation"));
+        .unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.translation, "translation"));
     let packed_scale =
-        packed_scale.unwrap_or_else(|| PackedBuffer::empty(end_pos, frame_sizes.scale, "scale"));
+        packed_scale.unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.scale, "scale"));
 
     let mut bones = Vec::with_capacity(num_bones);
-    for (idx, pending) in pending_bones.into_iter().enumerate() {
-        let pos = pending.pos;
-        let bone = pending
-            .resolve(num_frames, &packed_trans, &packed_rot, &packed_scale)
-            .map_err(|err| err.with_context(ValidatingBoneAnimation(idx), pos))?;
-        bones.push(bone);
-    }
+    for_each_unanchored_ctx(pending_bones, ValidatingBoneAnimation, |pending| {
+        bones.push(pending.resolve(num_frames, &packed_trans, &packed_rot, &packed_scale)?);
+        Ok(())
+    })?;
     Ok(bones)
 }
 
 fn take_pending_bone(
     cursor: &mut Cursor<'_>,
-    pos: usize,
     num_frames: usize,
 ) -> Result<PendingBone, ChunkError> {
     const VIS: NamedChunk<&str> = named_chunk(ids::ANIMATION_BONE_VISIBILITY, "Visibility");
@@ -149,7 +147,6 @@ fn take_pending_bone(
     }
 
     Ok(PendingBone {
-        pos,
         header,
         visibility: visibility.unwrap_or(AnimationTrack::Constant(Visibility::Visible)),
         step: step.unwrap_or(AnimationTrack::Constant(StepMode::Interpolate)),
@@ -157,7 +154,6 @@ fn take_pending_bone(
 }
 
 struct PendingBone {
-    pos: usize,
     header: BoneHeaderV2,
     visibility: AnimationTrack<Visibility>,
     step: AnimationTrack<StepMode>,
@@ -171,31 +167,28 @@ impl PendingBone {
         packed_rot: &PackedBuffer<'_>,
         packed_scale: &PackedBuffer<'_>,
     ) -> Result<BoneAnimation, ChunkError> {
-        let Self { header, visibility, step, .. } = self;
-        let translations = match header.translation_index {
-            None => AnimationTrack::Constant(header.trans_offset),
-            Some(offset) => {
-                packed_trans.extract_track::<3, _>(num_frames, offset, "translation", |raw| {
-                    dequantize_vec3(raw, header.trans_offset, header.trans_scale)
-                })?
-            }
-        };
-        let rotations = match header.rotation_index {
-            None => AnimationTrack::Constant(dequantize_quat(header.default_rotation)),
-            Some(offset) => {
-                packed_rot.extract_track::<4, _>(num_frames, offset, "rotation", |raw| {
-                    dequantize_quat(raw.map(|u| u as i16))
-                })?
-            }
-        };
-        let scales = match header.scale_index {
-            None => AnimationTrack::Constant(header.scale_offset),
-            Some(offset) => {
-                packed_scale.extract_track::<3, _>(num_frames, offset, "scale", |raw| {
-                    dequantize_vec3(raw, header.scale_offset, header.scale_scale)
-                })?
-            }
-        };
+        let Self { header, visibility, step } = self;
+        let translations = packed_trans.resolve_track::<3, _>(
+            num_frames,
+            header.translation_index,
+            "translation",
+            || header.trans_offset,
+            |raw| dequantize_vec3(raw, header.trans_offset, header.trans_scale),
+        )?;
+        let rotations = packed_rot.resolve_track::<4, _>(
+            num_frames,
+            header.rotation_index,
+            "rotation",
+            || dequantize_quat(header.default_rotation),
+            |raw| dequantize_quat(raw.map(|u| u as i16)),
+        )?;
+        let scales = packed_scale.resolve_track::<3, _>(
+            num_frames,
+            header.scale_index,
+            "scale",
+            || header.scale_offset,
+            |raw| dequantize_vec3(raw, header.scale_offset, header.scale_scale),
+        )?;
 
         Ok(BoneAnimation {
             name: header.name,
@@ -213,26 +206,39 @@ impl PendingBone {
 /// Borrowed view of a Format #2 frame-interleaved 16-bit packed track chunk (`0x0000_1009`,
 /// `0x0000_100a`, or `0x0000_100b`).
 ///
-/// Community ALA exporters sometimes emit incorrect or uninitialized `*_frame_size` counts in the
-/// Format #2 file header, so `frame_stride` is derived from `bytes.len() / 2 / num_frames` and a
-/// warning is logged when the header disagrees.
+/// The header's declared `*_frame_size` is authoritative, with two special cases for known
+/// community-exporter quirks:
+/// - When a packed chunk is empty or absent, any non-zero declared `*_frame_size` (uninitialized
+///   header memory in some community exports) is ignored with a warning.
+/// - When the header declares a `0` `*_frame_size`, any non-empty packed chunk data (and any bone
+///   track offset referencing it) is ignored with a warning and treated as un-animated.
 struct PackedBuffer<'b> {
-    bytes: &'b [u8],
+    scalars: &'b [[u8; SCALAR_BYTES]],
     pos: usize,
     frame_stride: usize,
+    zero_declared_stride: bool,
 }
 
 impl<'b> PackedBuffer<'b> {
-    fn empty(pos: usize, declared_stride: usize, kind_name: &'static str) -> Self {
+    /// Creates an empty [`PackedBuffer`] when the corresponding packed chunk was omitted from the
+    /// file, warning if the header declared a non-zero frame size.
+    fn absent(pos: usize, declared_stride: usize, kind_name: &'static str) -> Self {
         if declared_stride != 0 {
-            tracing::warn!(
-                declared = declared_stride,
-                "Format #2 header declared non-zero {kind_name} frame size, but packed chunk is absent",
+            warn!(
+                "Format #2 header declared non-zero {kind_name} frame size ({declared_stride}), \
+                but packed chunk is absent"
             );
         }
-        Self { bytes: &[], pos, frame_stride: 0 }
+        Self {
+            scalars: &[],
+            pos,
+            frame_stride: 0,
+            zero_declared_stride: declared_stride == 0,
+        }
     }
 
+    /// Consumes a packed track chunk body as 16-bit little-endian scalars and validates its length
+    /// against `num_frames` and `declared_stride`.
     fn take_from(
         cursor: &mut Cursor<'b>,
         num_frames: usize,
@@ -241,53 +247,55 @@ impl<'b> PackedBuffer<'b> {
     ) -> Result<Self, ChunkError> {
         let pos = cursor.pos();
         let bytes = cursor.take_all();
-        if !bytes.len().is_multiple_of(2) {
+        let (raw_scalars, remainder) = bytes.as_chunks::<SCALAR_BYTES>();
+        if !remainder.is_empty() {
             return Err(ChunkError::new(
                 ChunkErrorKind::WrongDataLength,
                 format!(
-                    "packed {kind_name} buffer byte length ({}) is not a multiple of 2",
+                    "packed {kind_name} buffer byte length ({}) is not a multiple of {SCALAR_BYTES}",
                     bytes.len()
                 ),
                 pos,
             ));
         }
 
-        let total_scalars = bytes.len() / 2;
-        let frame_stride = if num_frames == 0 {
-            if total_scalars != 0 {
-                return Err(ChunkError::new(
-                    ChunkErrorKind::WrongDataLength,
-                    format!(
-                        "packed {kind_name} buffer has {total_scalars} scalars, but num_frames is 0"
-                    ),
-                    pos,
-                ));
-            }
-            0
-        } else {
-            if !total_scalars.is_multiple_of(num_frames) {
-                return Err(ChunkError::new(
-                    ChunkErrorKind::WrongDataLength,
-                    format!(
-                        "packed {kind_name} buffer has {total_scalars} scalars, which is not divisible by num_frames ({num_frames})"
-                    ),
-                    pos,
-                ));
-            }
-            total_scalars / num_frames
-        };
+        let (scalars, frame_stride) =
+            validate_packed_scalars(raw_scalars, pos, num_frames, declared_stride, kind_name)?;
 
-        if frame_stride != declared_stride {
-            tracing::warn!(
-                declared = declared_stride,
-                actual = frame_stride,
-                "Format #2 header {kind_name} frame size does not match packed buffer stride; using actual stride",
-            );
-        }
-
-        Ok(Self { bytes, pos, frame_stride })
+        Ok(Self {
+            scalars,
+            pos,
+            frame_stride,
+            zero_declared_stride: declared_stride == 0,
+        })
     }
 
+    /// Resolves an optional per-bone `scalar_offset` into [`AnimationTrack::Constant`] (when
+    /// `scalar_offset` is `None` or the header declared a `0` frame size) or
+    /// [`AnimationTrack::Frames`] extracted across `num_frames` frames.
+    fn resolve_track<const N: usize, T>(
+        &self,
+        num_frames: usize,
+        scalar_offset: Option<usize>,
+        kind_name: &'static str,
+        default_value: impl FnOnce() -> T,
+        decode: impl FnMut([u16; N]) -> T,
+    ) -> Result<AnimationTrack<T>, ChunkError> {
+        let Some(scalar_offset) = scalar_offset else {
+            return Ok(AnimationTrack::Constant(default_value()));
+        };
+        if self.zero_declared_stride {
+            warn!(
+                "bone has {kind_name} track offset {scalar_offset}, but Format #2 header declared \
+                0 {kind_name} frame size; treating track as constant"
+            );
+            return Ok(AnimationTrack::Constant(default_value()));
+        }
+        self.extract_track(num_frames, scalar_offset, kind_name, decode)
+    }
+
+    /// Extracts an `N`-scalar per-frame track starting at `scalar_offset` within each frame row of
+    /// [`Self::scalars`], decoding each frame's `[u16; N]` block with `decode`.
     fn extract_track<const N: usize, T>(
         &self,
         num_frames: usize,
@@ -295,6 +303,7 @@ impl<'b> PackedBuffer<'b> {
         kind_name: &'static str,
         mut decode: impl FnMut([u16; N]) -> T,
     ) -> Result<AnimationTrack<T>, ChunkError> {
+        // end_offset is the index that the block ends at relative to the start of the frame.
         let end_offset = scalar_offset.checked_add(N).ok_or_else(|| {
             ChunkError::new(
                 ChunkErrorKind::InvalidValue,
@@ -309,7 +318,8 @@ impl<'b> PackedBuffer<'b> {
             return Err(ChunkError::new(
                 ChunkErrorKind::InvalidValue,
                 format!(
-                    "packed {kind_name} track slice {scalar_offset}..{end_offset} exceeds frame stride {}",
+                    "packed {kind_name} track slice {scalar_offset}..{end_offset} exceeds frame \
+                    stride {}",
                     self.frame_stride
                 ),
                 self.pos,
@@ -318,45 +328,78 @@ impl<'b> PackedBuffer<'b> {
 
         let mut frames = Vec::with_capacity(num_frames);
         for frame in 0..num_frames {
-            let base_byte = (frame * self.frame_stride + scalar_offset) * 2;
-            let raw = std::array::from_fn(|i| {
-                let b0 = self.bytes[base_byte + i * 2];
-                let b1 = self.bytes[base_byte + i * 2 + 1];
-                u16::from_le_bytes([b0, b1])
-            });
-            frames.push(decode(raw));
+            // The offset checks above (`end_offset <= self.frame_stride` with `N >= 1`, together
+            // with `num_frames * self.frame_stride == self.scalars.len()`) guarantee this index
+            // calculation won't overflow and `start + N <= self.scalars.len()`.
+            let start = frame * self.frame_stride + scalar_offset;
+            let raw_bytes: &[[u8; SCALAR_BYTES]; N] =
+                self.scalars[start..].first_chunk().expect("validated track slice bounds");
+            frames.push(decode(raw_bytes.map(u16::from_le_bytes)));
         }
         Ok(AnimationTrack::Frames(frames))
     }
 }
 
-/// An optional index packed as 16 bits on the wire, with `u16::MAX` (`-1i16`) meaning `None`.
-struct OptUsize16(Option<usize>);
-
-impl From<OptUsize16> for Option<usize> {
-    fn from(value: OptUsize16) -> Self {
-        value.0
-    }
-}
-
-impl FormatDescription for OptUsize16 {
-    fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(if f.alternate() {
-            "an optional usize packed as a 16-bit integer, with u16::MAX meaning None"
-        } else {
-            "OptUsize16"
-        })
-    }
-}
-
-impl<'b> FromCursor<'b> for OptUsize16 {
-    fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
-        let bytes = cursor.take_array().wrong_len_for::<Self>()?;
-        let val = u16::from_le_bytes(*bytes);
-        if val == u16::MAX {
-            Ok(Self(None))
-        } else {
-            Ok(Self(Some(val.into())))
+/// Validates and slices a packed scalar buffer against `num_frames` and `declared_stride`,
+/// returning `(active_scalars, effective_frame_stride)` such that when `num_frames > 0`,
+/// `active_scalars.len() == num_frames * effective_frame_stride`.
+fn validate_packed_scalars<'b>(
+    scalars: &'b [[u8; SCALAR_BYTES]],
+    pos: usize,
+    num_frames: usize,
+    declared_stride: usize,
+    kind_name: &'static str,
+) -> Result<(&'b [[u8; SCALAR_BYTES]], usize), ChunkError> {
+    if scalars.is_empty() {
+        if declared_stride != 0 {
+            warn!(
+                "Format #2 header declared non-zero {kind_name} frame size ({declared_stride}), \
+                but packed chunk is empty"
+            );
         }
+        return Ok((scalars, 0));
     }
+
+    if declared_stride == 0 {
+        warn!(
+            "Format #2 header declared 0 {kind_name} frame size, ignoring {} scalars in packed \
+            chunk",
+            scalars.len()
+        );
+        return Ok((&[], 0));
+    }
+
+    let expected_scalars = num_frames.checked_mul(declared_stride).ok_or_else(|| {
+        ChunkError::new(
+            ChunkErrorKind::InvalidValue,
+            format!(
+                "packed {kind_name} expected scalar count ({num_frames} * {declared_stride}) \
+                overflows"
+            ),
+            pos,
+        )
+    })?;
+
+    if scalars.len() < expected_scalars {
+        return Err(ChunkError::new(
+            ChunkErrorKind::WrongDataLength,
+            format!(
+                "packed {kind_name} buffer has {} scalars, fewer than num_frames ({num_frames}) * \
+                frame_size ({declared_stride}) = {expected_scalars}",
+                scalars.len()
+            ),
+            pos,
+        ));
+    }
+
+    if scalars.len() > expected_scalars {
+        warn!(
+            "packed {kind_name} buffer has {} scalars, ignoring {} trailing scalars past \
+            num_frames ({num_frames}) * frame_size ({declared_stride})",
+            scalars.len(),
+            scalars.len() - expected_scalars
+        );
+    }
+
+    Ok((&scalars[..expected_scalars], declared_stride))
 }
