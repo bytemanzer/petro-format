@@ -16,6 +16,8 @@ use crate::visibility::Visibility;
 use super::tracks::{dequantize_quat, dequantize_vec3, take_step_track, take_visibility_track};
 use super::{AnimationTrack, BoneAnimation, StepMode};
 
+/// Size of individual scalar components of the packed Vec3/Quaternion values in the new v2 packed
+/// track chunks.
 const SCALAR_BYTES: usize = size_of::<u16>();
 
 /// Per-frame scalar counts declared in a Format #2 animation header.
@@ -100,20 +102,42 @@ pub(super) fn take_bones(
         }
     }
 
-    let end_pos = cursor.pos();
-    let packed_rot = packed_rot
-        .unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.rotation, "rotation"));
-    let packed_trans = packed_trans
-        .unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.translation, "translation"));
-    let packed_scale =
-        packed_scale.unwrap_or_else(|| PackedBuffer::absent(end_pos, frame_sizes.scale, "scale"));
+    let packed_rot = finalize_packed_chunk(packed_rot, frame_sizes.rotation, "rotation");
+    let packed_trans = finalize_packed_chunk(packed_trans, frame_sizes.translation, "translation");
+    let packed_scale = finalize_packed_chunk(packed_scale, frame_sizes.scale, "scale");
 
     let mut bones = Vec::with_capacity(num_bones);
     for_each_unanchored_ctx(pending_bones, ValidatingBoneAnimation, |pending| {
-        bones.push(pending.resolve(num_frames, &packed_trans, &packed_rot, &packed_scale)?);
+        bones.push(pending.resolve(
+            num_frames,
+            packed_trans.as_ref(),
+            packed_rot.as_ref(),
+            packed_scale.as_ref(),
+        )?);
         Ok(())
     })?;
     Ok(bones)
+}
+
+/// Unwraps an optional packed chunk (`None` if omitted, `Some(None)` if empty or disabled),
+/// warning if the chunk was omitted while the header declared a non-zero frame size.
+fn finalize_packed_chunk<'b>(
+    chunk: Option<Option<PackedBuffer<'b>>>,
+    declared_stride: usize,
+    kind_name: &'static str,
+) -> Option<PackedBuffer<'b>> {
+    match chunk {
+        Some(buf) => buf,
+        None => {
+            if declared_stride != 0 {
+                warn!(
+                    "Format #2 header declared non-zero {kind_name} frame size \
+                    ({declared_stride}), but packed chunk is absent"
+                );
+            }
+            None
+        }
+    }
 }
 
 fn take_pending_bone(
@@ -163,32 +187,56 @@ impl PendingBone {
     fn resolve(
         self,
         num_frames: usize,
-        packed_trans: &PackedBuffer<'_>,
-        packed_rot: &PackedBuffer<'_>,
-        packed_scale: &PackedBuffer<'_>,
+        packed_trans: Option<&PackedBuffer<'_>>,
+        packed_rot: Option<&PackedBuffer<'_>>,
+        packed_scale: Option<&PackedBuffer<'_>>,
     ) -> Result<BoneAnimation, ChunkError> {
         let Self { header, visibility, step } = self;
-        let translations = packed_trans.resolve_track::<3, _>(
-            num_frames,
-            header.translation_index,
-            "translation",
-            || header.trans_offset,
-            |raw| dequantize_vec3(raw, header.trans_offset, header.trans_scale),
-        )?;
-        let rotations = packed_rot.resolve_track::<4, _>(
-            num_frames,
-            header.rotation_index,
-            "rotation",
-            || dequantize_quat(header.default_rotation),
-            |raw| dequantize_quat(raw.map(|u| u as i16)),
-        )?;
-        let scales = packed_scale.resolve_track::<3, _>(
-            num_frames,
-            header.scale_index,
-            "scale",
-            || header.scale_offset,
-            |raw| dequantize_vec3(raw, header.scale_offset, header.scale_scale),
-        )?;
+        let translations = match (header.translation_index, packed_trans) {
+            (None, _) => AnimationTrack::Constant(header.trans_offset),
+            (Some(offset), Some(buf)) => {
+                buf.extract_track::<3, _>(num_frames, offset, "translation", |raw| {
+                    dequantize_vec3(raw, header.trans_offset, header.trans_scale)
+                })?
+            }
+            (Some(offset), None) => {
+                warn!(
+                    "bone has translation track offset {offset}, but no active packed translation \
+                    buffer is present; treating track as constant"
+                );
+                AnimationTrack::Constant(header.trans_offset)
+            }
+        };
+        let rotations = match (header.rotation_index, packed_rot) {
+            (None, _) => AnimationTrack::Constant(dequantize_quat(header.default_rotation)),
+            (Some(offset), Some(buf)) => {
+                buf.extract_track::<4, _>(num_frames, offset, "rotation", |raw| {
+                    dequantize_quat(raw.map(|u| u as i16))
+                })?
+            }
+            (Some(offset), None) => {
+                warn!(
+                    "bone has rotation track offset {offset}, but no active packed rotation \
+                    buffer is present; treating track as constant"
+                );
+                AnimationTrack::Constant(dequantize_quat(header.default_rotation))
+            }
+        };
+        let scales = match (header.scale_index, packed_scale) {
+            (None, _) => AnimationTrack::Constant(header.scale_offset),
+            (Some(offset), Some(buf)) => {
+                buf.extract_track::<3, _>(num_frames, offset, "scale", |raw| {
+                    dequantize_vec3(raw, header.scale_offset, header.scale_scale)
+                })?
+            }
+            (Some(offset), None) => {
+                warn!(
+                    "bone has scale track offset {offset}, but no active packed scale buffer is \
+                    present; treating track as constant"
+                );
+                AnimationTrack::Constant(header.scale_offset)
+            }
+        };
 
         Ok(BoneAnimation {
             name: header.name,
@@ -203,48 +251,27 @@ impl PendingBone {
     }
 }
 
-/// Borrowed view of a Format #2 frame-interleaved 16-bit packed track chunk (`0x0000_1009`,
-/// `0x0000_100a`, or `0x0000_100b`).
+/// Borrowed view of an active, non-empty Format #2 frame-interleaved 16-bit packed track chunk
+/// (`0x0000_1009`, `0x0000_100a`, or `0x0000_100b`).
 ///
-/// The header's declared `*_frame_size` is authoritative, with two special cases for known
-/// community-exporter quirks:
-/// - When a packed chunk is empty or absent, any non-zero declared `*_frame_size` (uninitialized
-///   header memory in some community exports) is ignored with a warning.
-/// - When the header declares a `0` `*_frame_size`, any non-empty packed chunk data (and any bone
-///   track offset referencing it) is ignored with a warning and treated as un-animated.
+/// Invariant: `scalars.len() == num_frames * frame_stride` with both `num_frames > 0` and
+/// `frame_stride > 0`.
 struct PackedBuffer<'b> {
     scalars: &'b [[u8; SCALAR_BYTES]],
     pos: usize,
     frame_stride: usize,
-    zero_declared_stride: bool,
 }
 
 impl<'b> PackedBuffer<'b> {
-    /// Creates an empty [`PackedBuffer`] when the corresponding packed chunk was omitted from the
-    /// file, warning if the header declared a non-zero frame size.
-    fn absent(pos: usize, declared_stride: usize, kind_name: &'static str) -> Self {
-        if declared_stride != 0 {
-            warn!(
-                "Format #2 header declared non-zero {kind_name} frame size ({declared_stride}), \
-                but packed chunk is absent"
-            );
-        }
-        Self {
-            scalars: &[],
-            pos,
-            frame_stride: 0,
-            zero_declared_stride: declared_stride == 0,
-        }
-    }
-
     /// Consumes a packed track chunk body as 16-bit little-endian scalars and validates its length
-    /// against `num_frames` and `declared_stride`.
+    /// against `num_frames` and `declared_stride`, returning `Ok(None)` when the chunk is empty or
+    /// `num_frames * declared_stride == 0`.
     fn take_from(
         cursor: &mut Cursor<'b>,
         num_frames: usize,
         declared_stride: usize,
         kind_name: &'static str,
-    ) -> Result<Self, ChunkError> {
+    ) -> Result<Option<Self>, ChunkError> {
         let pos = cursor.pos();
         let bytes = cursor.take_all();
         let (raw_scalars, remainder) = bytes.as_chunks::<SCALAR_BYTES>();
@@ -259,39 +286,17 @@ impl<'b> PackedBuffer<'b> {
             ));
         }
 
-        let (scalars, frame_stride) =
-            validate_packed_scalars(raw_scalars, pos, num_frames, declared_stride, kind_name)?;
+        let Some(scalars) =
+            validate_packed_scalars(raw_scalars, pos, num_frames, declared_stride, kind_name)?
+        else {
+            return Ok(None);
+        };
 
-        Ok(Self {
+        Ok(Some(Self {
             scalars,
             pos,
-            frame_stride,
-            zero_declared_stride: declared_stride == 0,
-        })
-    }
-
-    /// Resolves an optional per-bone `scalar_offset` into [`AnimationTrack::Constant`] (when
-    /// `scalar_offset` is `None` or the header declared a `0` frame size) or
-    /// [`AnimationTrack::Frames`] extracted across `num_frames` frames.
-    fn resolve_track<const N: usize, T>(
-        &self,
-        num_frames: usize,
-        scalar_offset: Option<usize>,
-        kind_name: &'static str,
-        default_value: impl FnOnce() -> T,
-        decode: impl FnMut([u16; N]) -> T,
-    ) -> Result<AnimationTrack<T>, ChunkError> {
-        let Some(scalar_offset) = scalar_offset else {
-            return Ok(AnimationTrack::Constant(default_value()));
-        };
-        if self.zero_declared_stride {
-            warn!(
-                "bone has {kind_name} track offset {scalar_offset}, but Format #2 header declared \
-                0 {kind_name} frame size; treating track as constant"
-            );
-            return Ok(AnimationTrack::Constant(default_value()));
-        }
-        self.extract_track(num_frames, scalar_offset, kind_name, decode)
+            frame_stride: declared_stride,
+        }))
     }
 
     /// Extracts an `N`-scalar per-frame track starting at `scalar_offset` within each frame row of
@@ -311,9 +316,6 @@ impl<'b> PackedBuffer<'b> {
                 self.pos,
             )
         })?;
-        if num_frames == 0 {
-            return Ok(AnimationTrack::Frames(Vec::new()));
-        }
         if end_offset > self.frame_stride {
             return Err(ChunkError::new(
                 ChunkErrorKind::InvalidValue,
@@ -340,16 +342,19 @@ impl<'b> PackedBuffer<'b> {
     }
 }
 
-/// Validates and slices a packed scalar buffer against `num_frames` and `declared_stride`,
-/// returning `(active_scalars, effective_frame_stride)` such that when `num_frames > 0`,
-/// `active_scalars.len() == num_frames * effective_frame_stride`.
+/// Validates and slices a packed scalar buffer against `num_frames` and `declared_stride`.
+///
+/// Returns `Ok(None)` when the chunk is empty (ignoring non-zero `declared_stride` with a warning
+/// for uninitialized community-exporter headers) or when `num_frames * declared_stride == 0`
+/// (warning if trailing scalars were ignored). Otherwise returns `Ok(Some(active))` with
+/// `active.len() == num_frames * declared_stride > 0`.
 fn validate_packed_scalars<'b>(
     scalars: &'b [[u8; SCALAR_BYTES]],
     pos: usize,
     num_frames: usize,
     declared_stride: usize,
     kind_name: &'static str,
-) -> Result<(&'b [[u8; SCALAR_BYTES]], usize), ChunkError> {
+) -> Result<Option<&'b [[u8; SCALAR_BYTES]]>, ChunkError> {
     if scalars.is_empty() {
         if declared_stride != 0 {
             warn!(
@@ -357,16 +362,7 @@ fn validate_packed_scalars<'b>(
                 but packed chunk is empty"
             );
         }
-        return Ok((scalars, 0));
-    }
-
-    if declared_stride == 0 {
-        warn!(
-            "Format #2 header declared 0 {kind_name} frame size, ignoring {} scalars in packed \
-            chunk",
-            scalars.len()
-        );
-        return Ok((&[], 0));
+        return Ok(None);
     }
 
     let expected_scalars = num_frames.checked_mul(declared_stride).ok_or_else(|| {
@@ -401,5 +397,9 @@ fn validate_packed_scalars<'b>(
         );
     }
 
-    Ok((&scalars[..expected_scalars], declared_stride))
+    if expected_scalars == 0 {
+        return Ok(None);
+    }
+
+    Ok(Some(&scalars[..expected_scalars]))
 }
