@@ -286,17 +286,13 @@ impl<'b> PackedBuffer<'b> {
             ));
         }
 
-        let Some(scalars) =
-            validate_packed_scalars(raw_scalars, pos, num_frames, declared_stride, kind_name)?
-        else {
-            return Ok(None);
-        };
-
-        Ok(Some(Self {
-            scalars,
-            pos,
-            frame_stride: declared_stride,
-        }))
+        Ok(validate_packed_scalars(raw_scalars, pos, num_frames, declared_stride, kind_name)?.map(
+            |scalars| Self {
+                scalars,
+                pos,
+                frame_stride: declared_stride,
+            },
+        ))
     }
 
     /// Extracts an `N`-scalar per-frame track starting at `scalar_offset` within each frame row of
@@ -334,8 +330,9 @@ impl<'b> PackedBuffer<'b> {
             // with `num_frames * self.frame_stride == self.scalars.len()`) guarantee this index
             // calculation won't overflow and `start + N <= self.scalars.len()`.
             let start = frame * self.frame_stride + scalar_offset;
-            let raw_bytes: &[[u8; SCALAR_BYTES]; N] =
-                self.scalars[start..].first_chunk().expect("validated track slice bounds");
+            let raw_bytes: &[[u8; SCALAR_BYTES]; N] = self.scalars[start..]
+                .first_chunk()
+                .expect("should never happen - bounds were already validated");
             frames.push(decode(raw_bytes.map(u16::from_le_bytes)));
         }
         Ok(AnimationTrack::Frames(frames))
