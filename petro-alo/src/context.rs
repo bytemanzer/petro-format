@@ -218,3 +218,16 @@ impl Display for DecodingBoneAnimation {
         write!(f, "while decoding bone animation {}", self.0)
     }
 }
+
+/// Context message for validating packed track indices on the nth bone animation.
+#[derive(Debug)]
+pub(crate) struct ValidatingBoneAnimation(
+    /// Index of the bone animation being validated.
+    pub usize,
+);
+
+impl Display for ValidatingBoneAnimation {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write!(f, "while validating bone animation {}", self.0)
+    }
+}
