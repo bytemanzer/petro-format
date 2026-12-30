@@ -1,6 +1,7 @@
 [package]
 name = "petro-chunked"
 version = "0.2.1"
+rust-version.workspace = true
 edition = "2024"
 description = "Low-level helper for building parsers for Petroglyph's chunked file formats"
 readme = "README.md"
