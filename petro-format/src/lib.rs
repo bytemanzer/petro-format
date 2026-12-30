@@ -1,14 +1,11 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+#[cfg(feature = "alo")]
+#[doc(inline)]
+pub use petro_alo as alo;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[cfg(feature = "chunked")]
+#[doc(inline)]
+pub use petro_chunked as chunked;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+#[cfg(feature = "meg")]
+#[doc(inline)]
+pub use petro_meg as meg;

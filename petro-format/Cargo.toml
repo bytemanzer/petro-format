@@ -1,9 +1,22 @@
 [package]
 name = "petro-format"
-version = "0.0.0"
+version = "0.1.0"
+rust-version.workspace = true
 edition = "2024"
 description = "Provides support for various file formats used in Petroglyph games"
 license.workspace = true
+keywords = ["gamedev", "petroglyph", "mega+file", "alo+file", "ala+file"]
 categories.workspace = true
+documentation = "https://docs.rs/petro-format"
+repository = "https://github.com/bytemanzer/petro-format"
+
+[features]
+default = ["alo", "meg"]
+alo = ["dep:petro-alo"]
+chunked = ["dep:petro-chunked"]
+meg = ["dep:petro-meg"]
 
 [dependencies]
+petro-alo = { workspace = true, optional = true }
+petro-chunked = { workspace = true, optional = true }
+petro-meg = { workspace = true, optional = true }
