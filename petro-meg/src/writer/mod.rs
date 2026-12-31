@@ -12,7 +12,7 @@ use thiserror::Error;
 
 #[cfg(feature = "v3")]
 use crate::crypto::Key;
-use crate::path::{MegPath, MegPathBuf, WIN_PATH_LIMIT, to_normalized};
+use crate::path::{MegPath, MegPathBuf, WIN_PATH_LIMIT};
 #[cfg(feature = "dynamic_version")]
 use crate::version::MegVersion;
 use crate::writer::counter::CountingWriter;
@@ -495,16 +495,9 @@ fn write_names<'p, W: Write, I: IntoIterator<Item = &'p MegPath>>(
     writer: &mut W,
     names: I,
 ) -> io::Result<()> {
-    const BUF_SIZE: usize = 64;
-    let mut buf = [0u8; BUF_SIZE];
     for name in names {
         writer.write_u16::<LE>(name.len() as u16)?;
-        for chunk in name.as_ain_str().as_slice().chunks(BUF_SIZE) {
-            for (dst, &ch) in buf.iter_mut().zip(chunk) {
-                *dst = to_normalized(ch).to_u8();
-            }
-            writer.write_all(&buf[..chunk.len()])?;
-        }
+        name.try_for_each_normalized_block(|block| writer.write_all(block.as_bytes()))?;
     }
 
     Ok(())
@@ -587,15 +580,8 @@ impl<'a> Borrow<CrcLookup<'a>> for CrcPath<'static> {
 /// Computes the CRC-32 hash of the normalized (`UPPERCASE` + `\`) form of `path` without
 /// allocating.
 fn normalized_crc(path: &MegPath) -> u32 {
-    const BUF_SIZE: usize = 64;
     let mut state = crc32fast::Hasher::new();
-    let mut buf = [0u8; BUF_SIZE];
-    for chunk in path.as_ain_str().as_slice().chunks(BUF_SIZE) {
-        for (dst, &ch) in buf.iter_mut().zip(chunk) {
-            *dst = to_normalized(ch).to_u8();
-        }
-        state.write(&buf[..chunk.len()]);
-    }
+    path.for_each_normalized_block(|block| state.write(block.as_bytes()));
     state.finalize()
 }
 
