@@ -1,6 +1,6 @@
 //! Implements MEGA file writing.
 
-use std::borrow::Borrow;
+use std::borrow::{Borrow, Cow};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::hash::Hasher;
@@ -68,7 +68,7 @@ pub enum BuildMegError {
 #[derive(Debug, Default, Clone)]
 pub struct MegBuilder<F, V> {
     version_settings: V,
-    files: BTreeMap<CrcPath, F>,
+    files: BTreeMap<CrcPath<'static>, F>,
     /// Name length limit to apply. Defaults to the windows name length limit.
     name_length_limit: u16,
 }
@@ -83,11 +83,10 @@ impl<F, V> MegBuilder<F, V> {
         }
     }
 
-    /// Inserts a file into the MEGA file builder, normalizing its path to ASCII uppercase with `\`
-    /// separators. If another file with the same path was already in the MEGA file, returns the
-    /// existing file.
+    /// Inserts a file into the MEGA file builder. If another file with the same path was already in
+    /// the MEGA file, returns the existing file.
     pub fn insert(&mut self, path: MegPathBuf, file: F) -> Option<F> {
-        self.files.insert(CrcPath::new(path), file)
+        self.files.insert(CrcPath::owned(path), file)
     }
 
     /// Gets the file at the given path, if any.
@@ -95,12 +94,8 @@ impl<F, V> MegBuilder<F, V> {
     where
         P: Borrow<MegPath> + ?Sized,
     {
-        let target = path.borrow();
-        let crc = normalized_crc(target);
-        self.files
-            .range(CrcPath::min_for_crc(crc)..)
-            .take_while(|(k, _)| k.crc == crc)
-            .find_map(|(k, v)| (k.path == *target).then_some(v))
+        let lookup = CrcLookup::new(path.borrow());
+        self.files.get(&lookup)
     }
 
     /// Remove a file from the MEGA file builder.
@@ -108,14 +103,8 @@ impl<F, V> MegBuilder<F, V> {
     where
         P: Borrow<MegPath> + ?Sized,
     {
-        let target = path.borrow();
-        let crc = normalized_crc(target);
-        let key = self
-            .files
-            .range(CrcPath::min_for_crc(crc)..)
-            .take_while(|(k, _)| k.crc == crc)
-            .find_map(|(k, _)| (k.path == *target).then(|| k.clone()))?;
-        self.files.remove(&key)
+        let lookup = CrcLookup::new(path.borrow());
+        self.files.remove(&lookup)
     }
 
     /// Gets the length limit for MEGA file path names.
@@ -501,14 +490,21 @@ pub trait WriteEncrypted {
     fn set_encryption(&mut self, encryption: Option<Key>);
 }
 
-/// Write out the name records.
+/// Write out the name records, normalizing each path to ASCII uppercase with `\` separators.
 fn write_names<'p, W: Write, I: IntoIterator<Item = &'p MegPath>>(
     writer: &mut W,
     names: I,
 ) -> io::Result<()> {
+    const BUF_SIZE: usize = 64;
+    let mut buf = [0u8; BUF_SIZE];
     for name in names {
         writer.write_u16::<LE>(name.len() as u16)?;
-        writer.write_all(name.as_bytes())?;
+        for chunk in name.as_ain_str().as_slice().chunks(BUF_SIZE) {
+            for (dst, &ch) in buf.iter_mut().zip(chunk) {
+                *dst = to_normalized(ch).to_u8();
+            }
+            writer.write_all(&buf[..chunk.len()])?;
+        }
     }
 
     Ok(())
@@ -532,28 +528,24 @@ fn write_v1v2_file_record<W: Write>(
     Ok(())
 }
 
-/// Pairs a normalized [`MegPathBuf`] with its cached CRC-32 hash so keys in [`MegBuilder`] sort in
-/// ascending CRC-32 order (breaking hash-collision ties by path).
+/// Pairs a [`MegPath`] (`Cow::Owned` in the map, `Cow::Borrowed` for lookups) with the cached
+/// CRC-32 hash of its normalized form so keys in [`MegBuilder`] sort in ascending CRC-32 order
+/// while preserving the caller's original path casing in the builder.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct CrcPath {
+struct CrcPath<'a> {
     crc: u32,
-    path: MegPathBuf,
+    path: Cow<'a, MegPath>,
 }
 
-impl CrcPath {
-    /// Normalizes `path` in place and caches its CRC-32 hash.
-    fn new(mut path: MegPathBuf) -> Self {
-        path.make_normalized();
-        let crc = crc32fast::hash(path.as_bytes());
-        Self { crc, path }
+impl CrcPath<'static> {
+    /// Wraps an owned [`MegPathBuf`] and caches its normalized CRC-32 without mutating its casing.
+    fn owned(path: MegPathBuf) -> Self {
+        let crc = normalized_crc(&path);
+        Self { crc, path: Cow::Owned(path) }
     }
+}
 
-    /// Lower bound for all [`CrcPath`] entries with `crc` (`MegPathBuf::new()` does not allocate
-    /// and compares `<=` every [`MegPathBuf`]).
-    const fn min_for_crc(crc: u32) -> Self {
-        Self { crc, path: MegPathBuf::new() }
-    }
-
+impl CrcPath<'_> {
     /// Views this `CrcPath` as a [`MegPath`].
     fn as_path(&self) -> &MegPath {
         &self.path
@@ -565,23 +557,45 @@ impl CrcPath {
     }
 }
 
+/// Distinct nominal wrapper around [`CrcPath<'a>`] for [`BTreeMap`] queries.
+///
+/// `CrcPath<'static>` cannot implement `Borrow<CrcPath<'a>>` directly because the `'a = 'static`
+/// case would overlap with `core`'s reflexive `impl<T> Borrow<T> for T`. Wrapping queries in a
+/// `#[repr(transparent)]` newtype avoids that coherence conflict while sharing the exact layout
+/// and `Ord`/`Eq` behavior of `CrcPath<'a>`.
+#[repr(transparent)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct CrcLookup<'a>(CrcPath<'a>);
+
+impl<'a> CrcLookup<'a> {
+    fn new(path: &'a MegPath) -> Self {
+        Self(CrcPath {
+            crc: normalized_crc(path),
+            path: Cow::Borrowed(path),
+        })
+    }
+}
+
+impl<'a> Borrow<CrcLookup<'a>> for CrcPath<'static> {
+    fn borrow(&self) -> &CrcLookup<'a> {
+        let covariant: &CrcPath<'a> = self;
+        // SAFETY: `CrcLookup<'a>` is `#[repr(transparent)]` over `CrcPath<'a>`.
+        unsafe { &*(covariant as *const CrcPath<'a> as *const CrcLookup<'a>) }
+    }
+}
+
 /// Computes the CRC-32 hash of the normalized (`UPPERCASE` + `\`) form of `path` without
 /// allocating.
 fn normalized_crc(path: &MegPath) -> u32 {
-    const BUF_SIZE: usize = 16;
+    const BUF_SIZE: usize = 64;
     let mut state = crc32fast::Hasher::new();
     let mut buf = [0u8; BUF_SIZE];
-    let (chunks, rest) = path.as_ain_str().as_slice().as_chunks::<BUF_SIZE>();
-    for chunk in chunks {
-        for idx in 0..BUF_SIZE {
-            buf[idx] = to_normalized(chunk[idx]).to_u8();
+    for chunk in path.as_ain_str().as_slice().chunks(BUF_SIZE) {
+        for (dst, &ch) in buf.iter_mut().zip(chunk) {
+            *dst = to_normalized(ch).to_u8();
         }
-        state.write(&buf);
+        state.write(&buf[..chunk.len()]);
     }
-    for idx in 0..rest.len() {
-        buf[idx] = to_normalized(rest[idx]).to_u8();
-    }
-    state.write(&buf[..rest.len()]);
     state.finalize()
 }
 
@@ -607,8 +621,8 @@ mod tests {
     fn crc_matches() {
         const PAIRS: &[(&AinStr, &[u8])] = &[
             (
-                ain!("some/path/with/forward/slashes/over/the/buffer/size"),
-                b"SOME\\PATH\\WITH\\FORWARD\\SLASHES\\OVER\\THE\\BUFFER\\SIZE",
+                ain!("some/very/long/path/with/forward/slashes/that/exceeds/the/sixty/four/byte/buffer"),
+                b"SOME\\VERY\\LONG\\PATH\\WITH\\FORWARD\\SLASHES\\THAT\\EXCEEDS\\THE\\SIXTY\\FOUR\\BYTE\\BUFFER",
             ),
             (ain!(""), b""),
             (ain!("Partially\\Normed"), b"PARTIALLY\\NORMED"),
@@ -617,18 +631,19 @@ mod tests {
 
         for (s, norm) in PAIRS {
             let path = MegPath::from_ain_str(s).unwrap();
-            let crc_path = CrcPath::new(path.to_owned());
+            let crc_path = CrcPath::owned(path.to_owned());
+            let lookup = CrcLookup::new(path);
 
             let expected_byte_res = crc32fast::hash(norm);
-            assert_eq!(crc_path.as_path().as_bytes(), *norm);
+            assert_eq!(crc_path.as_path().as_str(), path.as_str());
             assert_eq!(crc_path.crc(), expected_byte_res);
-            assert_eq!(normalized_crc(path), expected_byte_res);
+            assert_eq!(lookup.0.crc(), expected_byte_res);
         }
     }
 
     #[cfg(feature = "v1")]
     #[test]
-    fn builder_normalizes_and_looks_up_case_insensitively() {
+    fn builder_preserves_casing_and_looks_up_case_insensitively() {
         use crate::path::meg_path;
         use crate::version::MegV1;
 
@@ -642,8 +657,8 @@ mod tests {
 
         let stored_strs: Vec<&str> = builder.paths().map(MegPath::as_str).collect();
         assert_eq!(stored_strs.len(), 2);
-        assert!(stored_strs.contains(&"SOME\\PATH\\SOMEFILE.TXT"));
-        assert!(stored_strs.contains(&"OTHER\\DIR\\SECOND.XML"));
+        assert!(stored_strs.contains(&"Some/Path/SomeFile.txt"));
+        assert!(stored_strs.contains(&"other\\dir/second.xml"));
 
         assert_eq!(builder.get(meg_path!("some/path/somefile.txt")), Some(&&b"v2"[..]));
         assert_eq!(builder.get(&meg_path!("SOME\\PATH\\SOMEFILE.TXT")), Some(&&b"v2"[..]));
@@ -665,16 +680,27 @@ mod tests {
         let mut builder = MegV1.builder::<&[u8]>();
         builder.insert(meg_path!("some/file.txt").to_owned(), b"Some File Contents");
         builder.insert(meg_path!("Some/Path/SomeFile.txt").to_owned(), b"Hello World!");
+        builder.insert(
+            meg_path!(
+                "some/very/long/path/with/forward/slashes/that/exceeds/the/sixty/four/byte/buffer.txt"
+            )
+            .to_owned(),
+            b"Long path payload",
+        );
 
         let mut encoded = Vec::new();
         builder.build(&mut encoded).unwrap();
 
         let entries = MegV1.read_meg_meta(encoded.as_slice()).unwrap();
-        assert_eq!(entries.len(), 2);
+        assert_eq!(entries.len(), 3);
 
         let decoded: Vec<(&str, &[u8])> =
             entries.iter().map(|entry| (entry.name().as_str(), &encoded[entry.range()])).collect();
         assert!(decoded.contains(&("SOME\\FILE.TXT", &b"Some File Contents"[..])));
         assert!(decoded.contains(&("SOME\\PATH\\SOMEFILE.TXT", &b"Hello World!"[..])));
+        assert!(decoded.contains(&(
+            "SOME\\VERY\\LONG\\PATH\\WITH\\FORWARD\\SLASHES\\THAT\\EXCEEDS\\THE\\SIXTY\\FOUR\\BYTE\\BUFFER.TXT",
+            &b"Long path payload"[..],
+        )));
     }
 }
