@@ -4,11 +4,16 @@ version = "0.1.0"
 rust-version.workspace = true
 edition = "2024"
 description = "Provides support for various file formats used in Petroglyph games"
+readme = "../README.md"
 license.workspace = true
 keywords = ["gamedev", "petroglyph", "mega+file", "alo+file", "ala+file"]
 categories.workspace = true
 documentation = "https://docs.rs/petro-format"
 repository = "https://github.com/bytemanzer/petro-format"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["alo", "meg"]
@@ -20,3 +25,6 @@ meg = ["dep:petro-meg"]
 petro-alo = { workspace = true, optional = true }
 petro-chunked = { workspace = true, optional = true }
 petro-meg = { workspace = true, optional = true }
+
+[lints]
+workspace = true
