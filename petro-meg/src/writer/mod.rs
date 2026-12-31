@@ -552,8 +552,8 @@ impl CrcPath<'_> {
 
 /// Distinct nominal wrapper around [`CrcPath<'a>`] for [`BTreeMap`] queries.
 ///
-/// `CrcPath<'static>` cannot implement `Borrow<CrcPath<'a>>` directly because the `'a = 'static`
-/// case would overlap with `core`'s reflexive `impl<T> Borrow<T> for T`. Wrapping queries in a
+/// `CrcPath<'b>` cannot implement `Borrow<CrcPath<'a>>` directly because the `'a == 'b` case
+/// would overlap with `core`'s reflexive `impl<T> Borrow<T> for T`. Wrapping queries in a
 /// `#[repr(transparent)]` newtype avoids that coherence conflict while sharing the exact layout
 /// and `Ord`/`Eq` behavior of `CrcPath<'a>`.
 #[repr(transparent)]
@@ -569,7 +569,7 @@ impl<'a> CrcLookup<'a> {
     }
 }
 
-impl<'a> Borrow<CrcLookup<'a>> for CrcPath<'static> {
+impl<'a, 'b: 'a> Borrow<CrcLookup<'a>> for CrcPath<'b> {
     fn borrow(&self) -> &CrcLookup<'a> {
         let covariant: &CrcPath<'a> = self;
         // SAFETY: `CrcLookup<'a>` is `#[repr(transparent)]` over `CrcPath<'a>`.

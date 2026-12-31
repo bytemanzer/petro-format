@@ -2,6 +2,7 @@
 
 use std::borrow::{Borrow, BorrowMut};
 use std::cmp::Ordering;
+use std::convert::Infallible;
 use std::fmt;
 use std::hash::Hash;
 use std::ops::{Deref, DerefMut};
@@ -413,13 +414,8 @@ impl MegPath {
     /// heap allocation, short-circuiting on the first error returned by `func`.
     ///
     /// Empty paths invoke `func` zero times and return `Ok(())`.
-    #[cfg(any(
-        test,
-        all(
-            any(feature = "v1", feature = "v2", feature = "v3"),
-            feature = "writer"
-        )
-    ))]
+    // Unused in feature configurations that disable `writer` (or all format versions).
+    #[allow(unused)]
     pub(crate) fn try_for_each_normalized_block<E>(
         &self,
         mut func: impl FnMut(&AinStr) -> Result<(), E>,
@@ -439,15 +435,10 @@ impl MegPath {
     /// heap allocation.
     ///
     /// Empty paths invoke `func` zero times.
-    #[cfg(any(
-        test,
-        all(
-            any(feature = "v1", feature = "v2", feature = "v3"),
-            feature = "writer"
-        )
-    ))]
+    // Unused in feature configurations that disable `writer` (or all format versions).
+    #[allow(unused)]
     pub(crate) fn for_each_normalized_block(&self, mut func: impl FnMut(&AinStr)) {
-        let Ok(()) = self.try_for_each_normalized_block::<std::convert::Infallible>(|block| {
+        let Ok(()) = self.try_for_each_normalized_block::<Infallible>(|block| {
             func(block);
             Ok(())
         });
@@ -1295,12 +1286,12 @@ mod tests {
         assert_eq!(calls, 0);
 
         // Exact 64-byte path (single block) and >128-byte path (3 blocks).
-        let exact_64 = "data/art/models/ships/empire/star_destroyer_hull_mesh_lod_00.alo";
+        let exact_64 = "first_dir/second_dir/third_dir/fourth_dir/placeholder_000000.txt";
         assert_eq!(exact_64.len(), 64);
-        let multi_block = "data/art/models/ships/empire/star_destroyer/subsystems/shield_generator_alpha/textures/diffuse_normal_specular_combined_high_res_v2.dds";
+        let multi_block = "first_dir/second_dir/third_dir/fourth_dir/fifth_dir/sixth_dir/seventh_dir/eighth_dir/ninth_dir/tenth_dir/very_long_placeholder_filename_000.bin";
         assert!(multi_block.len() > 128);
 
-        for raw in ["Data/Xml\\Units.xml", exact_64, multi_block] {
+        for raw in ["Some/Mixed\\Path.txt", exact_64, multi_block] {
             let path = MegPath::from_str(raw).unwrap();
             let mut expected = path.to_owned();
             expected.make_normalized();
