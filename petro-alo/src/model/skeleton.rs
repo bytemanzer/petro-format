@@ -78,7 +78,7 @@ impl<'b> FromCursor<'b> for Skeleton {
 
 /// Header parser for the skeleton.
 struct SkeletonHeader {
-    /// Numer of bones in the model.
+    /// Number of bones in the model.
     bone_count: usize,
 }
 
@@ -186,7 +186,7 @@ struct BoneData {
     pub parent: Option<usize>,
     /// Initial visibility of things attached to the bone.
     pub visibility: Visibility,
-    /// TODO: figure out how to interpet the billboard flags.
+    /// Billboard mode of the bone.
     pub billboard: BillboardMode,
     /// Matrix which transforms from this bone to the parent bone.
     pub local_to_parent: Mat4,
@@ -208,10 +208,10 @@ impl<'b> FromCursor<'b> for BoneData {
         match chunk.id() {
             ids::BONE_V1 => chunk.decode_data::<BoneDataV1>().map(|bd| bd.0),
             ids::BONE_V2 => chunk.decode_data::<BoneDataV2>().map(|bd| bd.0),
-            _ => Err(chunk.expected(one_of!(
+            _ => Err(chunk.expected(one_of![
                 typed_chunk::<BoneDataV1>(ids::BONE_V1),
                 typed_chunk::<BoneDataV2>(ids::BONE_V2)
-            ))),
+            ])),
         }
     }
 }

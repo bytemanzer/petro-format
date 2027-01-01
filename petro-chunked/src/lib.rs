@@ -1,8 +1,8 @@
-//! # Petroglyph Chuked File Formats
+//! # Petroglyph Chunked File Formats
 //!
 //! Petroglyph games use a variety of file formats, which are based on "chunked" files, as described
 //! [here](https://modtools.petrolution.net/file-formats/chunk-format.html). This library provides
-//! tools to make it easer to create hand-written parsers for these chunked formats, with error
+//! tools to make it easier to create hand-written parsers for these chunked formats, with error
 //! message context tracking.
 //!
 //! Parsing is based on two core types: the [`Cursor`] type, which tracks file offsets and provides
@@ -109,7 +109,7 @@
 //!         // type.
 //!         //
 //!         // Most of the methods for parsing a chunk, and any method with `decode` in the name,
-//!         // requires that the deocder consume all data in the chunk, or else an error is
+//!         // requires that the decoder consume all data in the chunk, or else an error is
 //!         // produced. This is generally different from the plain `take` methods, which are meant
 //!         // to split data off while leaving the rest to be consumed later.
 //!         let val = chunk.expect_data(Bar::CHUNK_ID)?;
@@ -137,7 +137,7 @@
 //! (e.g. behaving more like a Map than a sequence), or if chunks may be optional. Additionally,
 //! [`Chunk::decode_data`][chunk::Chunk::decode_data],
 //! [`Chunk::decode_chunks`][chunk::Chunk::decode_chunks], and their corresponding `expect_*` and
-//! `collect_*` variants use the type name of the type being decoded in error context messgaes as if
+//! `collect_*` variants use the type name of the type being decoded in error context messages as if
 //! it were the type of the chunk, e.g. `Baz` above might include error context that says `"while
 //! decoding chunk 0x00000002 (String)"`, since the type of `val` is `String`. This is not the most
 //! helpful when it comes to understanding error messages/error context. It would be much clearer if
@@ -307,7 +307,7 @@
 //! `collect_data` on an `Option<Bar>`, you would declare a `Vec<Bar>` and just write something like
 //! `Bar::CHUNK_ID => bars.push(chunk.decode_data()?),`.
 //!
-//! Mini-chunks work very similarly the Chunks, though they never contain children, so there's no
+//! Mini-chunks work very similarly to Chunks, though they never contain children, so there's no
 //! distinction between chunks and data. Furthermore, most mini-chunks typically contain only a
 //! single data type, or occasionally a very small struct, so it usually doesn't make sense to
 //! declare a container struct for every field. Since most mini-chunks are effectively a map of
@@ -335,7 +335,7 @@
 //! have stricter and more complicated structural requirements and interactions than just an
 //! arbitrary map, and the mini_chunk_map macro is a bit complicated for a `macro_rules` macro, so
 //! it's not worth writing a version that works for regular chunks. Just use the loop pattern shown
-//! above manually (that's the same thing the `mini_chunk_map!` macro does internally.
+//! above manually (that's the same thing the `mini_chunk_map!` macro does internally).
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 use crate::cursor::{Cursor, FromCursor};

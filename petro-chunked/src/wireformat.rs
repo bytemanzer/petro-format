@@ -15,7 +15,7 @@ use crate::error::{ChunkError, ChunkErrorKind};
 #[doc(inline)]
 pub use self::glam::*;
 
-/// A boolean storead as an 8-bit 0 or 1 on the wire.
+/// A boolean stored as an 8-bit 0 or 1 on the wire.
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]
 pub struct Bool8(pub bool);
 
@@ -76,7 +76,7 @@ impl From<Bool32> for bool {
 impl FormatDescription for Bool32 {
     fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(if f.alternate() {
-            "an 32-bit bool value"
+            "a 32-bit bool value"
         } else {
             "Bool32"
         })
@@ -183,7 +183,7 @@ impl<'b> FromCursor<'b> for Usize16 {
 /// A Usize packed as 32 bits on the wire.
 ///
 /// This helper isn't that necessary on most systems, since you could just use `u32`'s
-/// implementation of [`FromCursor`] an then upcast to `usize`, but this type exists for
+/// implementation of [`FromCursor`] and then upcast to `usize`, but this type exists for
 /// technical-compatibility with 16 bit pointers (rarely necessary) and explicit documentation (nice
 /// to have). It's also useful because you can decode like `let Usize32(field) = cursor.take()?;` and
 /// then you don't need a cast later on.
@@ -229,7 +229,7 @@ impl<'b> FromCursor<'b> for Usize32 {
     }
 }
 
-/// A vector of usize indices packed as 32 bites on the wire.
+/// A vector of usize indices packed as 32 bits on the wire.
 #[derive(Debug, Default, Clone, Eq, PartialEq)]
 pub struct VecUsize32(pub Vec<usize>);
 
@@ -312,7 +312,7 @@ impl<'b> FromCursor<'b> for OptUsize16 {
 ///
 /// This type is useful for handling some packed 32-bit index values used in some chunked formats,
 /// where `-1` or equivalently `u32::MAX` represents an "absent" value. Handling these values would
-/// take multiple steps if done manually, since you'd probalby want to check for MAX before casting
+/// take multiple steps if done manually, since you'd probably want to check for MAX before casting
 /// to `usize`. With this type, you can just write `let OptUsize32(foo) = cursor.take()?;` and you
 /// get an `Option<usize>` straight from a 32 bit value.
 #[derive(Debug, Default, Copy, Clone, Eq, PartialEq)]

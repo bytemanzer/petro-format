@@ -5,11 +5,12 @@
 //! Western Front.
 //!
 //! This library provides tools for extracting their contents or authoring them. It is based on the
-//! documentation an research by Mike Lankamp found on
-//! [modtools.petrolution.net](https://modtools.petrolution.net/docs/MegFileFormat)
+//! documentation and research by Mike Lankamp found on
+//! [modtools.petrolution.net](https://modtools.petrolution.net/file-formats/meg-format.html).
 //!
 //! There are 3 different MEGA file versions, and the version used depends on the game. Based on the
-//! [Petrolution Mod Tools Game List](https://modtools.petrolution.net/docs/Games), the following
+//! [Petrolution Mod Tools MEGA File
+//! page](https://modtools.petrolution.net/file-formats/meg-format.html), the following
 //! versions are used for each of these games:
 //!
 //! *   Version 1:
@@ -36,7 +37,7 @@
 //!
 //! ## Reading
 //!
-//! For reading, the mega file versions implement the [`ReadMegMega`][reader::ReadMegMeta] trait.
+//! For reading, the mega file versions implement the [`ReadMegMeta`][reader::ReadMegMeta] trait.
 //! This provides methods to read the metadata from the MEGA file. The metadata in the file consists
 //! of a list of [`FileEntry`s][reader::FileEntry] which contain the file names and the files'
 //! positions within the original MEGA file.
@@ -90,7 +91,7 @@
 //! [`MegReadOptions`][reader::MegReadOptions] with the appropriate [`Key`][crypto::Key]. A key
 //! consists of 16 bytes, and depends on the game you are extracting from. I do not provide keys,
 //! however you can find keys for some petroglyph games on the bottom of the [Petrolution Mod Tools
-//! MEGA File page](https://modtools.petrolution.net/docs/MegFileFormat).
+//! MEGA File page](https://modtools.petrolution.net/file-formats/meg-format.html).
 //!
 //! ### Format Guessing
 //!
@@ -142,7 +143,7 @@
 //! file sequentially, rather than needing to pad the file for the MEGA file header, write the
 //! contents, then seek back to the beginning to fill in the header. `FileContent` is currently
 //! implemented for [`File`][std::fs::File], `&[u8]`, [`Cursor`][std::io::Cursor] and a few other
-//! types, such as `Box<T>` where `T: FileCursor`.
+//! types, such as `Box<T>` where `T: FileContent`.
 //!
 //! Once you have inserted all the files you want into the `MegBuilder`, you can write it to an
 //! output using [`MegBuilder::build`][writer::MegBuilder::build].

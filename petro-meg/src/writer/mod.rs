@@ -49,7 +49,8 @@ pub enum BuildMegError {
         "One of the files to pack exceeded the 32 bit file size limit, with a size of {size} bytes"
     )]
     FileTooLarge { size: u64 },
-    /// Error when adding up the header size and individual file sizes would result in
+    /// Error when adding up the header size and individual file sizes would overflow a `u32`
+    /// offset.
     #[error(
         "The combined offset needed to pack the headers and files exceeded the 32 bit limit for \
         the file start offset"
@@ -417,7 +418,7 @@ impl Sealed for crate::version::MegV2 {}
 #[cfg(feature = "v3")]
 impl Sealed for crate::version::MegV3 {}
 
-/// Trait for implementations of
+/// Trait for version-specific MEGA archive writing behavior.
 pub trait WriteVersion {
     /// Get the limit on the number of files.
     fn file_limit(&self) -> u32 {

@@ -94,7 +94,7 @@ impl<'b> Cursor<'b> {
     }
 
     /// Take the given number of bytes from this cursor, producing a borrowed array of the specified
-    /// length and advancing the s`self` cursor by the corresponding amount. If the current view of
+    /// length and advancing the `self` cursor by the corresponding amount. If the current view of
     /// the file does not have enough bytes to take the requested amount, an error will be produced
     /// and the cursor will not be modified.
     pub fn take_array<const N: usize>(&mut self) -> Result<&'b [u8; N], WrongLen> {
@@ -132,7 +132,7 @@ impl<'b> Cursor<'b> {
         F: FnOnce(&mut Cursor<'b>) -> Result<T, ChunkError>,
     {
         self.take_with(taker)
-            // Since use used transactional take, self.pos is the original position.
+            // Since we used transactional take, self.pos is the original position.
             .map_err(|err| err.with_context(message, self.pos))
     }
 
@@ -242,7 +242,7 @@ impl<'b> Cursor<'b> {
 
 /// Error produced when `take_exact` or `take_exact_array` fails.
 #[derive(Error, Debug, Copy, Clone, Eq, PartialEq)]
-#[error("Wrong number of bytes at offest {pos}; want {want}, got {got}")]
+#[error("Wrong number of bytes at offset {pos}; want {want}, got {got}")]
 pub struct WrongLen {
     /// Offset within the overall file where the cursor was when this error occurred.
     pub pos: usize,
@@ -259,7 +259,7 @@ impl WrongLen {
         ChunkError::new(ChunkErrorKind::WrongDataLength, wrong_len_for::<T>(self), self.pos)
     }
 
-    /// Convert a WrontLen error into a ChunkError reporting not enough padding.
+    /// Convert a WrongLen error into a ChunkError reporting not enough padding.
     pub fn to_padding_error(self) -> ChunkError {
         ChunkError::new(
             ChunkErrorKind::WrongDataLength,

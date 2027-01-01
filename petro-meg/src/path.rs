@@ -723,33 +723,33 @@ impl MegPathBuf {
     ///
     /// ```
     /// # use petro_meg::path::{MegPathBuf, MegPathError, meg_path};
-    /// let mut p = MegPathBuf::from_string("feel/the".into()).unwrap();
+    /// let mut p = MegPathBuf::from_string("dir/file".into()).unwrap();
     ///
-    /// assert_eq!(p.set_extension("force"), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.force"), p.as_meg_path());
+    /// assert_eq!(p.set_extension("txt"), Ok(true));
+    /// assert_eq!(meg_path!("dir/file.txt"), p.as_meg_path());
     ///
-    /// assert_eq!(p.set_extension("dark.side"), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.dark.side"), p.as_meg_path());
+    /// assert_eq!(p.set_extension("tar.gz"), Ok(true));
+    /// assert_eq!(meg_path!("dir/file.tar.gz"), p.as_meg_path());
     ///
-    /// assert_eq!(p.set_extension("cookie"), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.dark.cookie"), p.as_meg_path());
-    ///
-    /// assert_eq!(p.set_extension(""), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.dark"), p.as_meg_path());
+    /// assert_eq!(p.set_extension("xz"), Ok(true));
+    /// assert_eq!(meg_path!("dir/file.tar.xz"), p.as_meg_path());
     ///
     /// assert_eq!(p.set_extension(""), Ok(true));
-    /// assert_eq!(meg_path!("feel/the"), p.as_meg_path());
+    /// assert_eq!(meg_path!("dir/file.tar"), p.as_meg_path());
     ///
     /// assert_eq!(p.set_extension(""), Ok(true));
-    /// assert_eq!(meg_path!("feel/the"), p.as_meg_path());
+    /// assert_eq!(meg_path!("dir/file"), p.as_meg_path());
+    ///
+    /// assert_eq!(p.set_extension(""), Ok(true));
+    /// assert_eq!(meg_path!("dir/file"), p.as_meg_path());
     ///
     /// // Empty path has no file name, so it returns Ok(false).
     /// let mut empty = MegPathBuf::new();
-    /// assert_eq!(empty.set_extension("alo"), Ok(false));
+    /// assert_eq!(empty.set_extension("txt"), Ok(false));
     ///
     /// // Extensions that would produce an invalid MegPath return Err without mutating self.
     /// assert_eq!(p.set_extension("bad."), Err(MegPathError::InvalidComponent));
-    /// assert_eq!(meg_path!("feel/the"), p.as_meg_path());
+    /// assert_eq!(meg_path!("dir/file"), p.as_meg_path());
     /// ```
     pub fn set_extension(&mut self, extension: impl CoerceMegStr) -> Result<bool, MegPathError> {
         let extension = extension.as_ain_str()?;
@@ -792,16 +792,16 @@ impl MegPathBuf {
     ///
     /// ```
     /// # use petro_meg::path::{MegPathBuf, MegPathError, meg_path};
-    /// let mut p = MegPathBuf::from_string("feel/the".into()).unwrap();
+    /// let mut p = MegPathBuf::from_string("dir/file".into()).unwrap();
     ///
-    /// assert_eq!(p.add_extension("force"), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.force"), p.as_meg_path());
+    /// assert_eq!(p.add_extension("tar"), Ok(true));
+    /// assert_eq!(meg_path!("dir/file.tar"), p.as_meg_path());
     ///
-    /// assert_eq!(p.add_extension("dark.side"), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.force.dark.side"), p.as_meg_path());
+    /// assert_eq!(p.add_extension("gz.bak"), Ok(true));
+    /// assert_eq!(meg_path!("dir/file.tar.gz.bak"), p.as_meg_path());
     ///
     /// assert_eq!(p.add_extension(""), Ok(true));
-    /// assert_eq!(meg_path!("feel/the.force.dark.side"), p.as_meg_path());
+    /// assert_eq!(meg_path!("dir/file.tar.gz.bak"), p.as_meg_path());
     /// ```
     pub fn add_extension(&mut self, extension: impl CoerceMegStr) -> Result<bool, MegPathError> {
         let extension = extension.as_ain_str()?;

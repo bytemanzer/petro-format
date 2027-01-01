@@ -123,7 +123,7 @@ impl Display for DecodingSubmesh {
     }
 }
 
-/// Context message saying the submesh index being decoded.
+/// Context message saying the shader param index being decoded.
 #[derive(Debug)]
 pub(crate) struct DecodingShaderParam(
     /// Index of the shader param being decoded.
@@ -149,7 +149,7 @@ impl Display for DecodingPrimitive {
     }
 }
 
-/// Context message saying the primitive index being decoded.
+/// Context message saying the vertex index being decoded.
 #[derive(Debug)]
 pub(crate) struct DecodingVertex(
     /// Index of the vertex being decoded.
@@ -179,11 +179,11 @@ impl Display for ConnectionKind {
     }
 }
 
-/// Context message saying the primitive index being decoded.
+/// Context message saying the connection index being decoded.
 #[derive(Debug)]
 pub(crate) struct DecodingConnection(
     pub ConnectionKind,
-    /// Index of the vertex being decoded.
+    /// Index of the connection being decoded.
     pub usize,
 );
 

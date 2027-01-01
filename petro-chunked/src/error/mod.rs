@@ -12,7 +12,7 @@ pub mod message;
 
 /// Identifies the general category of a [`ChunkError`].
 ///
-/// Currently this mainly differentiates strucutral issues (chunk order, number, presence, etc.)
+/// Currently this mainly differentiates structural issues (chunk order, number, presence, etc.)
 /// from truncation/leftovers, and values of invalid format.
 #[derive(Error, Debug, Copy, Clone, Eq, PartialEq)]
 pub enum ChunkErrorKind {
@@ -84,11 +84,11 @@ pub struct ChunkError {
     /// 'source' chain, so the root cause appears first in the message. This is similar to
     /// `absl::Status` rather than `anyhow::Error`.
     ///
-    /// Always contains at least 1 element; index 0 is the root message, all subsequence elements
+    /// Always contains at least 1 element; index 0 is the root message, all subsequent elements
     /// are the contexts.
     ///
     /// The fact that the message and contexts are combined here is an implementation detail; most
-    /// code should use access them separately using the provided methods.
+    /// code should access them separately using the provided methods.
     combined_message_and_context: Vec<ContextData>,
 }
 
@@ -292,7 +292,7 @@ impl<'c> ExactSizeIterator for ContextPosIter<'c> {
 
 impl<'c> FusedIterator for ContextPosIter<'c> {}
 
-/// Option extension trait for turning missing optionals into missing requird chunk errors.
+/// Option extension trait for turning missing optionals into missing required chunk errors.
 pub trait RequireExt {
     type Output;
 

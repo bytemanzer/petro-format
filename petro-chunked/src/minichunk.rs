@@ -29,7 +29,7 @@ use crate::wireformat::Usize8;
 /// }
 /// ```
 ///
-/// Inside of `mini_chunk_map` you can declare one or more structs. They must used braced/named
+/// Inside of `mini_chunk_map` you can declare one or more structs. They must use braced/named
 /// fields form, not tuple struct form. For each field of the struct, you provide a "cardinality"
 /// specifier, which must be `required`, `optional`, or `repeated`, followed by the parenthesized
 /// mini-chunk ID, then the type of the data in the mini-chunk. Finally, you can optionally provide
@@ -42,13 +42,12 @@ use crate::wireformat::Usize8;
 ///     the type of `name` is `String`.
 /// -   `optional` means the mini-chunk with that ID must appear 0 or 1 times. The type of the
 ///     mini-chunk will be wrapped in `Option<T>`. In the example above, the type of
-///     `some_optional_field` is actually `Option<u32>`bove, the type of `some_optional_field` is
-///     actually `Option<u32>`
+///     `some_optional_field` is actually `Option<u32>`.
 /// -   `repeated` means the mini-chunk with that ID may appear any number of times. The type of the
 ///     mini-chunk will be wrapped in `Vec<T>`. In the example above, the type of
 ///     `some_repeated_field` is `Vec<f32>`.
 ///
-/// You may be wondeirng, why does the macro add `Option` or `Vec`, rather than guessing it from the
+/// You may be wondering, why does the macro add `Option` or `Vec`, rather than guessing it from the
 /// type? Two reasons; one it's a `macro_rules` macro and doing detections like that properly is
 /// hard, and two because these mean different things:
 ///
@@ -78,7 +77,7 @@ use crate::wireformat::Usize8;
 /// [`Into`].
 ///
 /// You can also provide an optional alternate description for the type just after the struct name,
-/// which will be uesd when the type's name is formatted using alternate formatting. E.g. `struct
+/// which will be used when the type's name is formatted using alternate formatting. E.g. `struct
 /// Foo("a foo") { ... `. When `Foo::describe()` is formatted with `{:#}`, the provided string will
 /// be written instead of the bare type name.
 #[macro_export]
@@ -186,7 +185,7 @@ macro_rules! mini_chunk_map {
         [$(#[$fmeta:meta])* $fvis:vis $fname:ident : $cardinality:ident $fty:ty, $($rest:tt)*]
     ) => {
         compile_error!(concat!(
-            "unknonw cardinality ",
+            "unknown cardinality ",
             stringify!($cardinality),
             " for field ",
             stringify!($fname),
@@ -292,7 +291,7 @@ impl<'b> MiniChunk<'b> {
         )
     }
 
-    /// Consume this mini-chunk, decoding the contents as some [`FromCursor`] type. A context mesage
+    /// Consume this mini-chunk, decoding the contents as some [`FromCursor`] type. A context message
     /// saying what mini-chunk is being decoded will be automatically added, using the type as the
     /// name of the chunk.
     ///
