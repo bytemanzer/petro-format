@@ -186,3 +186,8 @@ pub mod writer;
     any(feature = "reader", feature = "writer")
 ))]
 pub(crate) const ID2: u32 = 0x3F7D70A4;
+
+/// Unencrypted payload size in bytes of a V3 file record (four `u32` fields + one `u16` name
+/// index, excluding the unencrypted `u16` flags prefix).
+#[cfg(all(feature = "v3", any(feature = "reader", feature = "writer")))]
+pub(crate) const V3_FILE_RECORD_CONTENT_LEN: usize = size_of::<u32>() * 4 + size_of::<u16>();

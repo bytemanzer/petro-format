@@ -3,14 +3,14 @@ use std::io::{self, Read};
 use byteorder::{LE, ReadBytesExt as _};
 use tracing::{trace, warn};
 
-use crate::ID2;
-use crate::crypto::reader::DecryptingReader;
+use crate::crypto::reader::{DecryptingReader, round_up_to_block};
 use crate::path::MegPathBuf;
 use crate::reader::{
     FileEntry, FileRecord, MegReadError, MegReadOptions, ReadMegMeta, ReaderState, read_meg_meta,
     read_names,
 };
 use crate::version::MegV3;
+use crate::{ID2, V3_FILE_RECORD_CONTENT_LEN};
 
 impl ReadMegMeta for MegV3 {
     fn read_meg_meta_opt<R: Read>(
@@ -122,12 +122,13 @@ impl ReaderState for ReadStateV3 {
         }
 
         let record = if encrypted {
-            const ENC_RECORD_SIZE: u64 = 32;
-            let reader = reader.take(ENC_RECORD_SIZE);
+            let enc_record_size = round_up_to_block(V3_FILE_RECORD_CONTENT_LEN as u64);
+            let reader = reader.take(enc_record_size);
             let Some(ref key) = options.key else {
                 return Err(MegReadError::MissingKey);
             };
-            let mut reader = DecryptingReader::new(reader, key);
+            let mut reader =
+                DecryptingReader::new_with_capacity(reader, key, V3_FILE_RECORD_CONTENT_LEN);
             let record = read_v3_file_record(&mut reader, encrypted)?;
             trace!("Read record at index {file_index}: {record:?}");
             disacard_leftovers(reader.into_inner())?;
