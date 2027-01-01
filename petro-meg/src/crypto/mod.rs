@@ -3,9 +3,9 @@
 use std::fmt;
 
 #[cfg(feature = "reader")]
-pub mod reader;
+pub(crate) mod reader;
 #[cfg(feature = "writer")]
-pub mod writer;
+pub(crate) mod writer;
 
 /// AES 128 Key and Initial Vector used to decrypt encrypted V3 files.
 #[derive(Clone)]

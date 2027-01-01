@@ -80,11 +80,11 @@ mod dynamic_version {
     ///
     /// Its implementation of [`ReadMegMeta`][crate::reader::ReadMegMeta] uses heuristics to try to
     /// guess the MEGA file version from the headers.
-    #[derive(Default, Debug)]
+    #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct GuessVersion;
 
     /// Error returned when the MEGA file version isn't recognized.
-    #[derive(Error, Debug)]
+    #[derive(Error, Clone, Copy, Debug, PartialEq, Eq)]
     #[error("Unrecognized MEGA file version")]
     pub struct InvalidMegVersion;
 }
@@ -98,7 +98,7 @@ mod v1 {
     /// Identifies MEGA file version 1.
     ///
     /// Allows generically selecing a MEGA file version at compile time.
-    #[derive(Default, Debug)]
+    #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV1;
 
     impl fmt::Display for MegV1 {
@@ -117,7 +117,7 @@ mod v2 {
     /// Identifies MEGA file version 2.
     ///
     /// Allows generically selecing a MEGA file version at compile time.
-    #[derive(Default, Debug)]
+    #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV2;
 
     impl fmt::Display for MegV2 {
@@ -136,7 +136,7 @@ mod v3 {
     /// Identifies MEGA file version 3.
     ///
     /// Allows generically selecing a MEGA file version at compile time.
-    #[derive(Default, Debug)]
+    #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV3;
 
     impl fmt::Display for MegV3 {

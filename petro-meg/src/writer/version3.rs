@@ -26,8 +26,7 @@ impl BuildMeg for MegV3 {
 /// on `MegBuilder`.
 ///
 /// `V3Settings`, enables the [`MegBuilder::set_encryption`] method.
-
-#[derive(Default)]
+#[derive(Debug, Default, Clone)]
 pub struct V3Settings {
     encryption: Option<Key>,
 }

@@ -27,6 +27,7 @@ impl BuildMeg for MegVersion {
 ///
 /// `AnyVersionSettings`, enables the [`MegBuilder::set_version`] and [`MegBuilder::set_encryption`]
 /// methods.
+#[derive(Debug, Clone)]
 pub struct AnyVersionSettings {
     version: MegVersion,
     v3settngs: V3Settings,
