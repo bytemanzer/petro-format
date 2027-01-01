@@ -7,7 +7,7 @@ pub mod light;
 pub mod mesh;
 
 /// An object defined in an ALO file.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Object {
     /// Object is a mesh.
     Mesh(Mesh),

@@ -6,7 +6,7 @@ use crate::error::message::DescribeType;
 
 /// Message fragment that prints `"index {0}"`
 #[derive(Debug, Copy, Clone)]
-pub struct Index(usize);
+pub struct Index(pub usize);
 
 impl Display for Index {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
@@ -22,7 +22,7 @@ pub fn index(idx: usize) -> Index {
 /// Message fragment that prints `"field {0}"`.
 #[derive(Debug, Copy, Clone)]
 pub struct Field {
-    name: &'static str,
+    pub name: &'static str,
 }
 
 impl Display for Field {
@@ -40,7 +40,7 @@ pub fn field(name: &'static str) -> Field {
 #[derive(Debug, Copy, Clone)]
 pub struct Chunk {
     /// Id of the chunk.
-    id: u32,
+    pub id: u32,
 }
 
 impl Display for Chunk {
@@ -93,7 +93,7 @@ impl Display for ChunkBody {
 #[derive(Debug)]
 pub struct MiniChunk {
     /// Id of the mini-chunk.
-    id: u8,
+    pub id: u8,
 }
 
 impl Display for MiniChunk {
@@ -111,9 +111,9 @@ pub fn mini_chunk(id: u8) -> MiniChunk {
 #[derive(Debug)]
 pub struct NamedMiniChunk<M> {
     /// Id of the mini-chunk.
-    id: u8,
+    pub id: u8,
     /// Type of the type being used as the chunk body.
-    name: M,
+    pub name: M,
 }
 
 impl<M: Display> Display for NamedMiniChunk<M> {
@@ -146,7 +146,7 @@ impl Display for MiniChunkBody {
 #[derive(Debug)]
 pub struct TypedInput<M> {
     /// Name of the type that input was decoded as.
-    typename: M,
+    pub typename: M,
 }
 
 impl<M: Display> Display for TypedInput<M> {

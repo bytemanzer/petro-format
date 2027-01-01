@@ -24,7 +24,7 @@ mod v2;
 /// Supports both Format #1 (Star Wars: Empire at War, per-bone track chunks) and Format #2
 /// (Forces of Corruption and Universe at War, shared packed track chunks), normalizing both
 /// representations into per-bone [`BoneAnimation`] tracks.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AlaFile {
     /// Total number of animation frames in this clip.
     pub num_frames: usize,
@@ -73,7 +73,7 @@ impl<'b> FromCursor<'b> for AlaFile {
 }
 
 /// Animation tracks for a single skeleton bone in an [`AlaFile`].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BoneAnimation {
     /// Name of the target bone.
     pub name: String,
@@ -117,7 +117,7 @@ pub enum StepMode {
 }
 
 /// Keyframe values for a bone transform component across an animation clip.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnimationTrack<T> {
     /// A single value held constant across every frame of the animation.
     Constant(T),

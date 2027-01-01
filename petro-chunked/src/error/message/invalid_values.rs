@@ -10,8 +10,8 @@ use crate::error::message::DescribeType;
 /// Message struct which states that some string type is missing a nul byte.
 #[derive(Debug)]
 pub struct StrMissingNul<T> {
-    typename: T,
-    err: FromBytesUntilNulError,
+    pub typename: T,
+    pub err: FromBytesUntilNulError,
 }
 
 impl<T: Display> Display for StrMissingNul<T> {
@@ -30,8 +30,8 @@ pub fn str_missing_nul<T: DescribeType>(
 /// Message struct which states that some string type is not valid UTF-8
 #[derive(Debug)]
 pub struct StrInvalidUtf8<T> {
-    typename: T,
-    err: Utf8Error,
+    pub typename: T,
+    pub err: Utf8Error,
 }
 
 impl<T: Display> Display for StrInvalidUtf8<T> {
@@ -48,8 +48,8 @@ pub fn str_invalid_utf8<T: DescribeType>(err: Utf8Error) -> StrInvalidUtf8<T::De
 /// Reports that a bool value had an invalid format.
 #[derive(Debug)]
 pub struct InvalidBoolValue<T, I> {
-    typename: T,
-    intval: I,
+    pub typename: T,
+    pub intval: I,
 }
 
 impl<T, I> Display for InvalidBoolValue<T, I>
@@ -75,8 +75,8 @@ pub fn invalid_bool_value<T: DescribeType, I>(intval: I) -> InvalidBoolValue<T::
 /// Reports that an integer value was out of range for the target type.
 #[derive(Debug)]
 pub struct OutOfRangeInt<T, I> {
-    typename: T,
-    val: I,
+    pub typename: T,
+    pub val: I,
 }
 
 impl<T, I> Display for OutOfRangeInt<T, I>

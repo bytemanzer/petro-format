@@ -26,6 +26,7 @@ impl fmt::Display for ChunkContentKind {
 }
 
 /// Struct representing a single chunk from a chunked file.
+#[derive(Debug, Clone)]
 pub struct Chunk<'b> {
     /// Offset in the file of this chunk.
     pos: usize,

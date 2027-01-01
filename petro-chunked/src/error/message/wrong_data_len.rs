@@ -28,9 +28,9 @@ impl Display for NotEnoughPadding {
 /// Prints `"not enough bytes to decode {typename}, want {want} got {got}"`.
 #[derive(Debug)]
 pub struct WrongLenFor<M> {
-    typename: M,
-    want: usize,
-    got: usize,
+    pub typename: M,
+    pub want: usize,
+    pub got: usize,
 }
 
 impl<M: Display> Display for WrongLenFor<M> {
@@ -56,9 +56,9 @@ pub fn wrong_len_for<T: DescribeType>(err: WrongLen) -> WrongLenFor<T::Descripti
 #[derive(Debug)]
 pub struct UnusedBytesIn<M> {
     /// Container that had bytes left over.
-    container: M,
+    pub container: M,
     /// Number of unused bytes.
-    unused: usize,
+    pub unused: usize,
 }
 
 impl<M: Display> Display for UnusedBytesIn<M> {

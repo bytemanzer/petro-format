@@ -261,6 +261,7 @@ macro_rules! mini_chunk_map {
 }
 
 /// Represents a single mini-chunk from a Petroglyph chunked file.
+#[derive(Debug, Clone)]
 pub struct MiniChunk<'b> {
     /// Offset of the mini-chunk in the file.
     pos: usize,

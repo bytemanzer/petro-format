@@ -18,7 +18,7 @@ pub mod emitter;
 /// Like [`AloModel`][crate::model::AloModel], `AloParticles` flattens several container chunks into
 /// direct fields and fills in format-version defaults for optional properties that were added in
 /// later versions of the Alamo engine.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AloParticles {
     /// Name of the particle system. This is supposed to match the filename without extension.
     pub name: String,
