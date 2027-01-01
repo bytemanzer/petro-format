@@ -36,9 +36,11 @@ use tracing::warn;
 
 #[doc(inline)]
 pub use crate::animations::AlaFile;
-use crate::model::AloModel;
+#[doc(inline)]
+pub use crate::model::AloModel;
 use crate::model::skeleton::Skeleton;
-use crate::particles::AloParticles;
+#[doc(inline)]
+pub use crate::particles::AloParticles;
 
 pub mod animations;
 mod context;
@@ -48,7 +50,7 @@ pub mod particles;
 pub mod visibility;
 
 /// An ALO model or particle system.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum AloFile {
     Model(AloModel),
     Particles(AloParticles),

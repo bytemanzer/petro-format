@@ -33,7 +33,7 @@ use crate::visibility::{Hidden32, Visibility};
 ///
 /// Meshes may consist of multiple "submeshes" which each have their own material, though in
 /// practice, most meshes have exactly one submesh.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Mesh {
     /// Name of this mesh.
     ///
@@ -222,7 +222,7 @@ impl<'b> FromCursor<'b> for BoundingBox {
 }
 
 /// Holds properties of a SubMesh.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Submesh {
     /// Shader to use for this mesh.
     pub shader: Shader,
@@ -566,7 +566,7 @@ impl<'b> FromCursor<'b> for VertexFormat {
 
 /// Vertex data buffers for a [`Submesh`]. Only the buffers specified in the [`VertexFormat`] will
 /// be populated here; all others will be empty.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct SubmeshVertexData {
     /// Positions of the vertices.
     pub positions: Vec<[f32; 3]>,
@@ -965,7 +965,7 @@ fn shader_param<T: DescribeType + 'static>(chunk_id: u32) -> impl Message {
 ///     float hardware and with CPU SIMD, is it faster to just use float or even skip the tree
 ///     entirely? (I don't know how modern physics engines work in enough though, maybe they all
 ///     build trees like this internally? BVH?)
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CollisionTree {
     /// Bounding box of the root of the collision tree. The bounds of the root tree node are
     /// relative to this box.

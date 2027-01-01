@@ -56,7 +56,7 @@ pub mod skeleton;
 ///     held as `[u16; 4]` to match the input for Bery, rather than `[u32; 4]` as stored on-disk.
 /// *   Some extra data is pre-computed, e.g. we precompute local-to-global matricies for each bone,
 ///     to make it easier to compute inverse-bindposes.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AloModel {
     /// The skeleton of the model. The first bone in the vector is the root, which has no parent.
     /// All other bones specify a parent index, which is a bone defined earlier in the vector that

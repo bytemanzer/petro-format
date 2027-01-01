@@ -12,7 +12,7 @@ mod fromcursor;
 
 /// Holds a reference to the source bytes being parsed and tracks the current location in the
 /// source so that error messages can point to particular byte offsets.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 #[must_use]
 pub struct Cursor<'b> {
     /// The current view of the original input data. This may be sliced down from the original file
@@ -241,7 +241,7 @@ impl<'b> Cursor<'b> {
 }
 
 /// Error produced when `take_exact` or `take_exact_array` fails.
-#[derive(Error, Debug, Copy, Clone)]
+#[derive(Error, Debug, Copy, Clone, Eq, PartialEq)]
 #[error("Wrong number of bytes at offest {pos}; want {want}, got {got}")]
 pub struct WrongLen {
     /// Offset within the overall file where the cursor was when this error occurred.

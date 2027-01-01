@@ -7,7 +7,7 @@ use petro_chunked::error::{ChunkError, ChunkErrorKind};
 use crate::ids;
 
 /// A light in an ALO model.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Light {
     /// Name of this light.
     pub name: String,

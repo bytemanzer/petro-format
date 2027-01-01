@@ -104,7 +104,7 @@ impl<'b> FromCursor<'b> for SkeletonHeader {
 ///
 /// Bones define the structure of the model, as [`Mesh`es][crate::model::object::mesh::Mesh] and
 /// [`Light`s][crate::model::object::light::Light] have no transform properties of their own.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Bone {
     /// Name of the bone.
     pub name: String,
@@ -272,7 +272,7 @@ impl<'b> FromCursor<'b> for BoneDataV2 {
 }
 
 /// A `Proxy` is an extra model that is automatically loaded and attached to a [`Bone`].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Proxy {
     /// Name of the proxy object to attach.
     ///
@@ -297,7 +297,7 @@ pub struct Proxy {
 /// A blinking camera-facing 2D sprite attached to a [`Bone`], as documented in the
 /// [Connections](https://modtools.petrolution.net/file-formats/alo-model-format.html#connections)
 /// section of the ALO model format specification.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Dazzle {
     /// Name of the dazzle.
     ///

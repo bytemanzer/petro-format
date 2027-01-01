@@ -534,9 +534,9 @@ macro_rules! tuple_takeable {
         write!($f, "DescribeTuple<({:?},)>", $self.0.$idx)?;
     };
     (@debug $self:ident, $f:ident, ( $first:tt, $($rest:tt,)+ )) => {
-        write!($f, "({:?}", $self.0.$first)?;
+        write!($f, "DescribeTuple<({:?}", $self.0.$first)?;
         $( write!($f, ", {:?}", $self.0.$rest)?; )+
-        $f.write_str(")")?;
+        $f.write_str(")>")?;
     };
 
     (@display $self:ident, $f:ident, ()) => {

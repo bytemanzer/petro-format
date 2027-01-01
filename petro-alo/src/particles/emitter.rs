@@ -80,7 +80,7 @@ impl<'b> FromCursor<'b> for Emitters {
 }
 
 /// A single particle emitter in an [`AloParticles`][crate::particles::AloParticles] system.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Emitter {
     /// Human-readable editor name of the emitter.
     pub name: String,
@@ -842,7 +842,7 @@ impl<'b> FromCursor<'b> for SampleShape {
 
 /// Seven keyframe tracks animating a particle's visual properties over its normalized lifetime
 /// (`0.0..=1.0`).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct EmitterTracks {
     /// Red color channel (`0..=255`).
     pub red: Track<u8>,
@@ -894,7 +894,7 @@ impl<'b> FromCursor<'b> for EmitterTracks {
 
 /// A 1D keyframe curve defining a particle property over normalized particle lifetime
 /// (`t` in `0.0..=1.0`).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Track<T> {
     /// Interpolation function applied between adjacent keyframes.
     pub interpolation: TrackInterpolation,

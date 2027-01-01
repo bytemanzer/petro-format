@@ -233,6 +233,18 @@ impl<'b> FromCursor<'b> for Usize32 {
 #[derive(Debug, Default, Clone, Eq, PartialEq)]
 pub struct VecUsize32(pub Vec<usize>);
 
+impl From<Vec<usize>> for VecUsize32 {
+    fn from(value: Vec<usize>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<VecUsize32> for Vec<usize> {
+    fn from(value: VecUsize32) -> Self {
+        value.0
+    }
+}
+
 impl FormatDescription for VecUsize32 {
     fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(if f.alternate() {
@@ -359,7 +371,20 @@ mod glam {
     use crate::error::message::FormatDescription;
 
     /// A 4x4 transform matrix stored as 3 rows of four columns.
+    #[derive(Debug, Default, Copy, Clone, PartialEq)]
     pub struct TransformMat(pub Mat4);
+
+    impl From<Mat4> for TransformMat {
+        fn from(value: Mat4) -> Self {
+            Self(value)
+        }
+    }
+
+    impl From<TransformMat> for Mat4 {
+        fn from(value: TransformMat) -> Self {
+            value.0
+        }
+    }
 
     impl FormatDescription for TransformMat {
         fn fmt(f: &mut fmt::Formatter) -> fmt::Result {
