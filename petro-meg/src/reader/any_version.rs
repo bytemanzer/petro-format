@@ -45,6 +45,11 @@ impl ReadMegMeta for GuessVersion {
             };
             return read_meg_meta(state, reader, options);
         }
+        if num_filenames == 0 && num_files == 0 {
+            // An empty archive has no filenames or file records to disambiguate V2 vs unencrypted
+            // V3 (and an empty V2 archive is already at EOF after this 20-byte header).
+            return Ok(Vec::new());
+        }
         // In this unfortunate case, we will need to read ahead and possibly rewind, because we have
         // to guess whether the next pair of values looks more like a path or a filenames table
         // size.
