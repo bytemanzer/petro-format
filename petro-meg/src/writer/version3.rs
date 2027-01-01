@@ -62,11 +62,10 @@ impl WriteVersion for V3Settings {
 
     fn file_record_size(&self) -> u32 {
         let flags_len = size_of::<u16>() as u32;
-        let content_len = V3_FILE_RECORD_CONTENT_LEN as u32;
         if self.encryption.is_some() {
-            flags_len + round_up_to_block(content_len as u64) as u32
+            flags_len + round_up_to_block(V3_FILE_RECORD_CONTENT_LEN as u64) as u32
         } else {
-            flags_len + content_len
+            flags_len + V3_FILE_RECORD_CONTENT_LEN as u32
         }
     }
 
