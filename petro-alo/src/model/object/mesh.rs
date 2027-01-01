@@ -313,7 +313,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
         let mut primitives = None;
         let mut vertex_data = None;
         let mut bone_mappings = None;
-        let mut collision_tree = None;
+        let mut collision_tree: Option<CollisionTree> = None;
         while !cursor.is_empty() {
             let chunk: Chunk = cursor.take()?;
             match chunk.id() {
@@ -376,6 +376,9 @@ impl<'b> FromCursor<'b> for SubmeshData {
             vertex_data.bone_weights = Vec::new();
         } else {
             validate_bone_indices(&vertex_data.bone_indices, bone_mappings.len())?;
+        }
+        if let Some(ref collision_tree) = collision_tree {
+            validate_collision_triangles(&collision_tree.triangle_mapping, primitives.len())?;
         }
 
         Ok(Self {
@@ -1034,7 +1037,7 @@ impl<'b> FromCursor<'b> for CollisionTree {
                             format!(
                                 "collision node {idx} references triangles {range:?}, but there \
                                 are only {} collision triangles mapped",
-                                nodes.len()
+                                triangle_mapping.len()
                             ),
                         ));
                     }
@@ -1047,6 +1050,28 @@ impl<'b> FromCursor<'b> for CollisionTree {
             triangle_mapping,
         })
     }
+}
+
+/// Validates that all indices in [`CollisionTree::triangle_mapping`] refer to valid entries in
+/// [`Submesh::primitives`].
+fn validate_collision_triangles(
+    triangle_mapping: &[usize],
+    num_primitives: usize,
+) -> Result<(), ChunkError> {
+    with_unanchored_context("while validating collision tree triangle mapping", || {
+        for (idx, &triangle_idx) in triangle_mapping.iter().enumerate() {
+            if triangle_idx >= num_primitives {
+                return Err(ChunkError::new_unanchored(
+                    ChunkErrorKind::InvalidValue,
+                    format!(
+                        "collision triangle mapping {idx} references primitive {triangle_idx}, \
+                        but submesh only defines {num_primitives} primitives"
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    })
 }
 
 mini_chunk_map! {
@@ -1082,7 +1107,7 @@ impl FormatDescription for Node {
 impl<'b> FromCursor<'b> for Node {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let [minx, miny, minz]: [u8; 3] = cursor.take_ctx(decoding_field("min"))?;
-        let [maxx, maxy, maxz]: [u8; 3] = cursor.take_ctx(decoding_field("min"))?;
+        let [maxx, maxy, maxz]: [u8; 3] = cursor.take_ctx(decoding_field("max"))?;
         // This min-max is probably not needed for well-formed models, but we do it to ensure
         // maximum correctness of the output. We could alternately reject malformed bounding boxes.
         let min = [minx.min(maxx), miny.min(maxy), minz.min(maxz)];

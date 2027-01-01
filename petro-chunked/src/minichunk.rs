@@ -154,7 +154,7 @@ macro_rules! mini_chunk_map {
     ) => {
         $crate::mini_chunk_map!(@struct
             [$($decl)*]
-            [$($fields)* $fvis $fname: $fty,]
+            [$($fields)* $(#[$fmeta])* $fvis $fname: $fty,]
             [$($rest)*]
         );
     };
@@ -165,7 +165,7 @@ macro_rules! mini_chunk_map {
     ) => {
         $crate::mini_chunk_map!(@struct
             [$($decl)*]
-            [$($fields)* $fvis $fname: std::option::Option<$fty>,]
+            [$($fields)* $(#[$fmeta])* $fvis $fname: std::option::Option<$fty>,]
             [$($rest)*]
         );
     };
@@ -176,7 +176,7 @@ macro_rules! mini_chunk_map {
     ) => {
         $crate::mini_chunk_map!(@struct
             [$($decl)*]
-            [$($fields)* $fvis $fname: std::vec::Vec<$fty>,]
+            [$($fields)* $(#[$fmeta])* $fvis $fname: std::vec::Vec<$fty>,]
             [$($rest)*]
         );
     };
