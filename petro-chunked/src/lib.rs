@@ -336,6 +336,7 @@
 //! arbitrary map, and the mini_chunk_map macro is a bit complicated for a `macro_rules` macro, so
 //! it's not worth writing a version that works for regular chunks. Just use the loop pattern shown
 //! above manually (that's the same thing the `mini_chunk_map!` macro does internally.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 use crate::cursor::{Cursor, FromCursor};
 use crate::error::ChunkError;

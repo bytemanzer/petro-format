@@ -10,21 +10,33 @@ keywords = ["gamedev", "petroglyph", "mega+file"]
 categories.workspace = true
 documentation = "https://docs.rs/petro-meg"
 repository = "https://github.com/bytemanzer/petro-format"
+exclude = ["test_features.py"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["dynamic_version", "reader", "writer"]
 v1 = []
 v2 = []
 v3 = ["dep:aes", "dep:cbc"]
-dynamic_version = ["v1", "v2", "v3"]
-reader = []
-writer = []
+dynamic_version = ["v1", "v2", "v3", "dep:tracing"]
+reader = ["dep:byteorder", "dep:crc32fast", "dep:tracing"]
+writer = ["dep:byteorder", "dep:crc32fast"]
 
 [dependencies]
 aes = { workspace = true, optional = true }
 ain.workspace = true
-byteorder.workspace = true
+byteorder = { workspace = true, optional = true }
 cbc = { workspace = true, optional = true }
-crc32fast.workspace = true
+crc32fast = { workspace = true, optional = true }
 thiserror.workspace = true
-tracing.workspace = true
+tracing = { workspace = true, optional = true }
+
+[[example]]
+name = "encode_simple"
+required-features = ["v1", "writer"]
+
+[lints]
+workspace = true

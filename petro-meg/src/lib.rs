@@ -164,6 +164,11 @@
 //! For V3 MEGA files, `MegBuilder` provides a
 //! [`set_encryption`][writer::MegBuilder::set_encryption] method which can be used to set an
 //! encryption key to use to encrypt the MEGA file's contents.
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![cfg_attr(
+    not(all(feature = "dynamic_version", feature = "reader", feature = "writer")),
+    allow(rustdoc::broken_intra_doc_links)
+)]
 
 #[cfg(all(any(feature = "reader", feature = "writer"), feature = "v3"))]
 pub mod crypto;
