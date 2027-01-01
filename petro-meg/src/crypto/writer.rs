@@ -22,43 +22,55 @@ fn round_down_to_block(n: usize) -> usize {
     n - (n % BLOCK_SIZE)
 }
 
-/// Default buffer size for the decrypting reader.
+/// Default buffer size for the encrypting writer.
 const DEFAULT_BUFFER_SIZE: usize = BLOCK_SIZE * 256;
+
+/// Encrypts all bytes written inside `f` with AES-128-CBC using `key`, automatically padding any
+/// trailing partial block and flushing `inner` when `f` returns `Ok`.
+///
+/// If `f` returns an `Err` (or panics), any unencrypted partial-block bytes remaining in the
+/// internal buffer are dropped without panicking so the original error propagates cleanly.
+pub(crate) fn with_encrypting_writer<W, T, F>(inner: W, key: &Key, f: F) -> io::Result<T>
+where
+    W: Write,
+    F: FnOnce(&mut EncryptingWriter<W>) -> io::Result<T>,
+{
+    let mut enc = EncryptingWriter::new(inner, key);
+    let out = f(&mut enc)?;
+    enc.pad();
+    enc.flush()?;
+    Ok(out)
+}
 
 /// Writer which encrypts bytes as they are written.
 ///
-/// This acts as a type of BufWriter, but with encryption applied when flushing.
+/// This acts as a type of `BufWriter`, but with AES-128-CBC encryption applied to each complete
+/// 16-byte block.
 ///
-/// Because it uses CBC encryption, calling Flush is actually not sufficient to flush the data. You
-/// must call `pad_block` before flushing for the last time to ensure that all data is written.
-///
-/// If this writer is dropped with unencrypted data still in the buffer, it will panic.
+/// Callers use `EncryptingWriter` via [`with_encrypting_writer`], which guarantees that the final
+/// partial block is padded and flushed on success.
 pub(crate) struct EncryptingWriter<W: ?Sized + Write> {
     /// Encrypter to use to encrypt the file contents.
     enc: Aes128CbcEnc,
-    /// Buffer used for encryption. Any complete blocks in the buffer are encrypted. Any incompletel
-    /// blocks, which cannot be flushed, are unencrypted.
+    /// Buffer used for encryption. Any complete blocks in the buffer are encrypted. Any incomplete
+    /// blocks, which cannot be flushed mid-stream, are unencrypted.
     buf: Vec<u8>,
-    /// True if the inner writer panics. Used to avoid a double panic or an attempt to flush during
-    /// unwinding.
-    panicked: bool,
     /// Inner writer. Placed last to allow unsized.
     inner: W,
 }
 
 impl<W: Write> EncryptingWriter<W> {
-    pub(crate) fn new(inner: W, key: &Key) -> Self {
+    fn new(inner: W, key: &Key) -> Self {
         Self::new_with_capacity(inner, key, DEFAULT_BUFFER_SIZE)
     }
 
-    pub(crate) fn new_with_capacity(inner: W, key: &Key, capacity: usize) -> Self {
+    fn new_with_capacity(inner: W, key: &Key, capacity: usize) -> Self {
         assert!(capacity > 0, "must have positive capacity in order to encrypt");
         let capacity = round_up_to_block(capacity as u64);
-        assert!(capacity <= usize::MAX as u64, "Next block size above capacity exceeds uszie max");
+        assert!(capacity <= usize::MAX as u64, "Next block size above capacity exceeds usize max");
         Self {
             enc: Aes128CbcEnc::new((&key.key).into(), (&key.iv).into()),
             buf: Vec::with_capacity(capacity as usize),
-            panicked: false,
             inner,
         }
     }
@@ -76,7 +88,7 @@ impl<W: ?Sized + Write> EncryptingWriter<W> {
     }
 
     /// Pad out the buffer to a full multiple of the block size.
-    pub fn pad(&mut self) {
+    fn pad(&mut self) {
         let encrypted = self.encrypted();
         if encrypted == self.buf.len() {
             // If all data is already blocked for encryption, no need to pad.
@@ -92,7 +104,7 @@ impl<W: ?Sized + Write> EncryptingWriter<W> {
         self.enc.encrypt_block_mut(block.into());
     }
 
-    /// Encrypt any complete blocks
+    /// Flush any complete encrypted blocks to the inner writer.
     fn flush_buf(&mut self) -> io::Result<()> {
         /// Helper struct to ensure the buffer is updated after all the writes
         /// are complete. It tracks the number of written bytes and drains them
@@ -136,11 +148,7 @@ impl<W: ?Sized + Write> EncryptingWriter<W> {
         let encrypted = self.encrypted();
         let mut guard = BufGuard::new(&mut self.buf, encrypted);
         while !guard.done() {
-            self.panicked = true;
-            let r = self.inner.write(guard.remaining());
-            self.panicked = false;
-
-            match r {
+            match self.inner.write(guard.remaining()) {
                 Ok(0) => {
                     return Err(io::Error::new(
                         io::ErrorKind::WriteZero,
@@ -190,46 +198,47 @@ impl<W: ?Sized + Write> Write for EncryptingWriter<W> {
     }
 }
 
-impl<W: ?Sized + Write> Drop for EncryptingWriter<W> {
-    fn drop(&mut self) {
-        // Don't panic if the inner writer panicked.
-        if !self.panicked {
-            // dtors should not panic, so we ignore a failed flush
-            let r = self.flush_buf();
-            if r.is_ok() && !self.buf.is_empty() {
-                // If we flushed fully and there was unencrypted data left, then we panic because
-                // you're supposed to pad to the block size.
-                panic!(
-                    "EncryptingWriter had {} unencrypted bytes left when dropped. Be sure to pad \
-                    to the block length and flush before dropping to prevent data loss!",
-                    self.buf.len()
-                )
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    static KEY: Key = Key::new([0; 16], [0; 16]);
+
     #[test]
     fn write_encrypt() {
-        static KEY: Key = Key::new(
-            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
         let mut inner = Vec::new();
-        let mut enc = EncryptingWriter::new(&mut inner, &KEY);
-        write!(enc, "Hello World!").unwrap();
-        enc.pad();
-        enc.flush().unwrap();
-        drop(enc);
+        with_encrypting_writer(&mut inner, &KEY, |enc| write!(enc, "Hello World!")).unwrap();
         assert_eq!(
             inner,
             [
                 252, 4, 25, 116, 88, 31, 59, 254, 222, 88, 183, 38, 180, 248, 137, 65
             ]
         );
+    }
+
+    #[test]
+    fn early_error_does_not_panic_on_partial_block() {
+        let mut inner = Vec::new();
+        let err = with_encrypting_writer(&mut inner, &KEY, |enc| -> io::Result<()> {
+            enc.write_all(b"Hello")?;
+            Err(io::Error::other("simulated read error"))
+        })
+        .unwrap_err();
+
+        assert_eq!(err.to_string(), "simulated read error");
+        assert!(inner.is_empty());
+    }
+
+    #[test]
+    fn panic_unwinds_without_double_panic() {
+        let result = std::panic::catch_unwind(|| {
+            let mut inner = Vec::new();
+            let _ = with_encrypting_writer(&mut inner, &KEY, |enc| -> io::Result<()> {
+                enc.write_all(b"Hello")?;
+                panic!("simulated panic");
+            });
+        });
+
+        assert!(result.is_err());
     }
 }

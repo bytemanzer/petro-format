@@ -4,7 +4,7 @@ use byteorder::{LE, WriteBytesExt as _};
 
 use crate::ID2;
 use crate::crypto::Key;
-use crate::crypto::writer::{EncryptingWriter, round_up_to_block};
+use crate::crypto::writer::{round_up_to_block, with_encrypting_writer};
 use crate::version::MegV3;
 use crate::writer::{BuildMeg, MegBuilder, WriteEncrypted, WriteVersion, write_names};
 
@@ -97,12 +97,7 @@ impl WriteVersion for V3Settings {
         I: IntoIterator<Item = &'p crate::path::MegPath>,
     {
         match self.encryption {
-            Some(ref key) => {
-                let mut writer = EncryptingWriter::new(writer, key);
-                write_names(&mut writer, names)?;
-                writer.pad();
-                writer.flush()
-            }
+            Some(ref key) => with_encrypting_writer(writer, key, |w| write_names(w, names)),
             None => write_names(writer, names),
         }
     }
@@ -119,10 +114,9 @@ impl WriteVersion for V3Settings {
             Some(ref key) => {
                 // Write the flags field directly.
                 writer.write_u16::<LE>(1)?;
-                let mut writer = EncryptingWriter::new(writer, key);
-                write_v3_file_record(&mut writer, crc, index, start, size)?;
-                writer.pad();
-                writer.flush()
+                with_encrypting_writer(writer, key, |w| {
+                    write_v3_file_record(w, crc, index, start, size)
+                })
             }
             None => {
                 // Write the flags field directly.
@@ -134,13 +128,7 @@ impl WriteVersion for V3Settings {
 
     fn write_file<W: Write, R: Read>(&self, writer: &mut W, mut file: R) -> io::Result<u64> {
         match self.encryption {
-            Some(ref key) => {
-                let mut writer = EncryptingWriter::new(writer, key);
-                let size = io::copy(&mut file, &mut writer)?;
-                writer.pad();
-                writer.flush()?;
-                Ok(size)
-            }
+            Some(ref key) => with_encrypting_writer(writer, key, |w| io::copy(&mut file, w)),
             None => io::copy(&mut file, writer),
         }
     }
