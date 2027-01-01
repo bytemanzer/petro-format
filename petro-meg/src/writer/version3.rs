@@ -2,11 +2,13 @@ use std::io::{self, Read, Write};
 
 use byteorder::{LE, WriteBytesExt as _};
 
-use crate::ID2;
 use crate::crypto::Key;
-use crate::crypto::writer::{round_up_to_block, with_encrypting_writer};
+use crate::crypto::writer::{
+    round_up_to_block, with_encrypting_writer, with_encrypting_writer_capacity,
+};
 use crate::version::MegV3;
 use crate::writer::{BuildMeg, MegBuilder, WriteEncrypted, WriteVersion, write_names};
+use crate::{ID2, V3_FILE_RECORD_CONTENT_LEN};
 
 impl BuildMeg for MegV3 {
     type Settings = V3Settings;
@@ -60,11 +62,10 @@ impl WriteVersion for V3Settings {
 
     fn file_record_size(&self) -> u32 {
         let flags_len = size_of::<u16>() as u32;
-        let content_len = size_of::<u32>() as u32 * 4 + size_of::<u16>() as u32;
         if self.encryption.is_some() {
-            flags_len + round_up_to_block(content_len as u64) as u32
+            flags_len + round_up_to_block(V3_FILE_RECORD_CONTENT_LEN as u64) as u32
         } else {
-            flags_len + content_len
+            flags_len + V3_FILE_RECORD_CONTENT_LEN as u32
         }
     }
 
@@ -114,7 +115,7 @@ impl WriteVersion for V3Settings {
             Some(ref key) => {
                 // Write the flags field directly.
                 writer.write_u16::<LE>(1)?;
-                with_encrypting_writer(writer, key, |w| {
+                with_encrypting_writer_capacity(writer, key, V3_FILE_RECORD_CONTENT_LEN, |w| {
                     write_v3_file_record(w, crc, index, start, size)
                 })
             }
@@ -149,4 +150,54 @@ fn write_v3_file_record<W: Write>(
     // Write the index again as the name value. This should already have been validated.
     writer.write_u16::<LE>(index as u16)?;
     Ok(())
+}
+
+#[cfg(all(test, feature = "reader"))]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+    use crate::path::meg_path;
+    use crate::reader::{MegReadOptions, ReadMegMeta as _};
+
+    #[test]
+    fn encrypted_v3_roundtrip() {
+        let key = Key::new(
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+        );
+
+        let mut builder = MegV3.builder::<&[u8]>();
+        builder.set_encryption(Some(key.clone()));
+        builder.insert(meg_path!("SOME\\PATH\\FIRST.TXT").to_owned(), b"First file payload");
+        builder.insert(
+            meg_path!("OTHER\\DIR\\SECOND.TXT").to_owned(),
+            b"Exact 32 bytes of V3 test data!!",
+        );
+
+        let mut archive = Vec::new();
+        builder.build(&mut archive).unwrap();
+
+        let mut opts = MegReadOptions::new();
+        opts.set_key(Some(key));
+        let entries = MegV3.read_meg_meta_opt(archive.as_slice(), &opts).unwrap();
+        assert_eq!(entries.len(), 2);
+
+        let mut cursor = Cursor::new(archive.as_slice());
+        let mut extracted = Vec::new();
+        for entry in &entries {
+            assert!(entry.encrypted());
+            let mut body = Vec::new();
+            entry.extract_from(&mut cursor, &opts).unwrap().read_to_end(&mut body).unwrap();
+            extracted.push((entry.name().as_str(), body));
+        }
+
+        assert!(extracted.contains(&("SOME\\PATH\\FIRST.TXT", b"First file payload".to_vec())));
+        assert!(
+            extracted.contains(&(
+                "OTHER\\DIR\\SECOND.TXT",
+                b"Exact 32 bytes of V3 test data!!".to_vec()
+            ))
+        );
+    }
 }

@@ -35,7 +35,22 @@ where
     W: Write,
     F: FnOnce(&mut EncryptingWriter<W>) -> io::Result<T>,
 {
-    let mut enc = EncryptingWriter::new(inner, key);
+    with_encrypting_writer_capacity(inner, key, DEFAULT_BUFFER_SIZE, f)
+}
+
+/// Like [`with_encrypting_writer`], but sizes the internal encryption buffer for `capacity`
+/// unencrypted bytes (rounded up to the next AES block multiple).
+pub(crate) fn with_encrypting_writer_capacity<W, T, F>(
+    inner: W,
+    key: &Key,
+    capacity: usize,
+    f: F,
+) -> io::Result<T>
+where
+    W: Write,
+    F: FnOnce(&mut EncryptingWriter<W>) -> io::Result<T>,
+{
+    let mut enc = EncryptingWriter::new_with_capacity(inner, key, capacity);
     let out = f(&mut enc)?;
     enc.pad();
     enc.flush()?;
@@ -60,10 +75,6 @@ pub(crate) struct EncryptingWriter<W: ?Sized + Write> {
 }
 
 impl<W: Write> EncryptingWriter<W> {
-    fn new(inner: W, key: &Key) -> Self {
-        Self::new_with_capacity(inner, key, DEFAULT_BUFFER_SIZE)
-    }
-
     fn new_with_capacity(inner: W, key: &Key, capacity: usize) -> Self {
         assert!(capacity > 0, "must have positive capacity in order to encrypt");
         let capacity = round_up_to_block(capacity as u64);
@@ -214,6 +225,22 @@ mod tests {
                 252, 4, 25, 116, 88, 31, 59, 254, 222, 88, 183, 38, 180, 248, 137, 65
             ]
         );
+    }
+
+    #[test]
+    fn write_encrypt_with_unaligned_capacity() {
+        let payload = *b"18-byte V3 record!";
+        let mut default_out = Vec::new();
+        with_encrypting_writer(&mut default_out, &KEY, |enc| enc.write_all(&payload)).unwrap();
+
+        let mut sized_out = Vec::new();
+        with_encrypting_writer_capacity(&mut sized_out, &KEY, payload.len(), |enc| {
+            enc.write_all(&payload)
+        })
+        .unwrap();
+
+        assert_eq!(sized_out.len(), 32);
+        assert_eq!(sized_out, default_out);
     }
 
     #[test]
