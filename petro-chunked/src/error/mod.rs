@@ -371,7 +371,7 @@ where
     F: FnMut(I::Item) -> Result<(), ChunkError>,
 {
     for (idx, item) in iter.into_iter().enumerate() {
-        with_unanchored_context(ctx(idx), || func(item))?;
+        func(item).map_err(|err| err.with_unanchored_context(ctx(idx)))?;
     }
     Ok(())
 }
