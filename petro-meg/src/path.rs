@@ -2,6 +2,7 @@
 
 use std::borrow::{Borrow, BorrowMut};
 use std::cmp::Ordering;
+use std::convert::Infallible;
 use std::fmt;
 use std::hash::Hash;
 use std::ops::{Deref, DerefMut};
@@ -407,6 +408,40 @@ impl MegPath {
             *ch = to_normalized(*ch);
             ain = rest;
         }
+    }
+
+    /// Invokes `func` on consecutive normalized (`UPPERCASE` + `\`) blocks of this path without
+    /// heap allocation, short-circuiting on the first error returned by `func`.
+    ///
+    /// Empty paths invoke `func` zero times and return `Ok(())`.
+    // Unused in feature configurations that disable `writer` (or all format versions).
+    #[allow(unused)]
+    pub(crate) fn try_for_each_normalized_block<E>(
+        &self,
+        mut func: impl FnMut(&AinStr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        const BUF_SIZE: usize = 64;
+        let mut buf = [AinChar::default(); BUF_SIZE];
+        for chunk in self.0.as_slice().chunks(BUF_SIZE) {
+            for (dst, &ch) in buf.iter_mut().zip(chunk) {
+                *dst = to_normalized(ch);
+            }
+            func(AinStr::from_slice(&buf[..chunk.len()]))?;
+        }
+        Ok(())
+    }
+
+    /// Invokes `func` on consecutive normalized (`UPPERCASE` + `\`) blocks of this path without
+    /// heap allocation.
+    ///
+    /// Empty paths invoke `func` zero times.
+    // Unused in feature configurations that disable `writer` (or all format versions).
+    #[allow(unused)]
+    pub(crate) fn for_each_normalized_block(&self, mut func: impl FnMut(&AinStr)) {
+        let Ok(()) = self.try_for_each_normalized_block::<Infallible>(|block| {
+            func(block);
+            Ok(())
+        });
     }
 }
 
@@ -1002,7 +1037,7 @@ pub(crate) fn is_valid_path_chars(chars: &[u8]) -> bool {
 
 /// Normalizes an ascii byte for the MEGA format by converting to uppercase and replacing '/' with
 /// '\\'.
-pub(crate) const fn to_normalized(ch: AinChar) -> AinChar {
+const fn to_normalized(ch: AinChar) -> AinChar {
     if ch.to_u8() == b'/' {
         ain!('\\')
     } else {
@@ -1242,5 +1277,43 @@ mod tests {
             meg_path!("foo.tar").with_added_extension("bad."),
             Err(MegPathError::InvalidComponent)
         );
+    }
+
+    #[test]
+    fn test_normalized_blocks() {
+        let mut calls = 0usize;
+        MegPath::EMPTY.for_each_normalized_block(|_| calls += 1);
+        assert_eq!(calls, 0);
+
+        // Exact 64-byte path (single block) and >128-byte path (3 blocks).
+        let exact_64 = "first_dir/second_dir/third_dir/fourth_dir/placeholder_000000.txt";
+        assert_eq!(exact_64.len(), 64);
+        let multi_block = "first_dir/second_dir/third_dir/fourth_dir/fifth_dir/sixth_dir/seventh_dir/eighth_dir/ninth_dir/tenth_dir/very_long_placeholder_filename_000.bin";
+        assert!(multi_block.len() > 128);
+
+        for raw in ["Some/Mixed\\Path.txt", exact_64, multi_block] {
+            let path = MegPath::from_str(raw).unwrap();
+            let mut expected = path.to_owned();
+            expected.make_normalized();
+
+            let mut collected = String::new();
+            let mut block_lens = Vec::new();
+            path.for_each_normalized_block(|block| {
+                block_lens.push(block.len());
+                collected.push_str(block.as_str());
+            });
+            assert_eq!(collected, expected.as_str());
+            assert_eq!(block_lens.len(), raw.len().div_ceil(64));
+        }
+
+        // Verify short-circuiting on error in try_for_each_normalized_block.
+        let long = MegPath::from_str(multi_block).unwrap();
+        let mut visited = 0usize;
+        let res = long.try_for_each_normalized_block(|_| {
+            visited += 1;
+            Err("stop")
+        });
+        assert_eq!(res, Err("stop"));
+        assert_eq!(visited, 1);
     }
 }
