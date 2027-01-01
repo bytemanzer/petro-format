@@ -1,4 +1,4 @@
-//! Proives types for selecting different MEGA file versions.
+//! Provides types for selecting different MEGA file versions.
 
 #[cfg(feature = "dynamic_version")]
 pub use dynamic_version::{GuessVersion, InvalidMegVersion, MegVersion};
@@ -97,7 +97,7 @@ mod v1 {
     use std::fmt;
     /// Identifies MEGA file version 1.
     ///
-    /// Allows generically selecing a MEGA file version at compile time.
+    /// Allows generically selecting a MEGA file version at compile time.
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV1;
 
@@ -116,7 +116,7 @@ mod v2 {
     use std::fmt;
     /// Identifies MEGA file version 2.
     ///
-    /// Allows generically selecing a MEGA file version at compile time.
+    /// Allows generically selecting a MEGA file version at compile time.
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV2;
 
@@ -135,7 +135,7 @@ mod v3 {
     use std::fmt;
     /// Identifies MEGA file version 3.
     ///
-    /// Allows generically selecing a MEGA file version at compile time.
+    /// Allows generically selecting a MEGA file version at compile time.
     #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
     pub struct MegV3;
 

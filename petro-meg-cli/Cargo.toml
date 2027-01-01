@@ -17,3 +17,6 @@ petro-meg.workspace = true
 regex.workspace = true
 thiserror.workspace = true
 tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

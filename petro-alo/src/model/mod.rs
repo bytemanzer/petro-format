@@ -44,17 +44,17 @@ pub mod skeleton;
 ///     chunks containing child-chunks for vertex data and materials. `petro-alo` places most of
 ///     that structure directly in the `Submesh` for simplicity.
 /// *   Chunks with more than one format are unified with default or optional values, e.g.
-///     [`Bone`s][Bone] have two formats, `0x206` or `0x206` depending on whether the bone has a
-///     billboard mode. In `petro-alo`, all bones are `Bone`, with 0x205 bonees filled in with
+///     [`Bone`s][Bone] have two formats, `0x205` or `0x206` depending on whether the bone has a
+///     billboard mode. In `petro-alo`, all bones are `Bone`, with `0x205` bones filled in with
 ///     [`BillboardMode::Disable`][skeleton::BillboardMode::Disable].
-/// *   Some structural information is move into the bones and meshes. Specifically, the entire
+/// *   Some structural information is moved into the bones and meshes. Specifically, the entire
 ///     "connection" chunk is turned into fields on the objects and bones:
 ///     *   [`Mesh`es][object::mesh::Mesh] and [`Light`s][object::light::Light] directly store the
 ///         index of their parent bone.
 ///     *   [`Proxy`][skeleton::Proxy] connection points are stored directly on the [`Bone`s][Bone].
 /// *   Some field types are adjusted to bias towards Bevy. For example, per-vertex bone indices are
-///     held as `[u16; 4]` to match the input for Bery, rather than `[u32; 4]` as stored on-disk.
-/// *   Some extra data is pre-computed, e.g. we precompute local-to-global matricies for each bone,
+///     held as `[u16; 4]` to match the input for Bevy, rather than `[u32; 4]` as stored on-disk.
+/// *   Some extra data is pre-computed, e.g. we precompute local-to-global matrices for each bone,
 ///     to make it easier to compute inverse-bindposes.
 #[derive(Debug, Clone)]
 pub struct AloModel {
@@ -125,8 +125,6 @@ impl<'b> FromCursor<'b> for AloModel {
                 ids::CONNECTION => {
                     chunk.decode_chunks_with(CONNECTIONS_CHUNK.name, |cursor| {
                         let connections = cursor.take()?;
-                        // The connections we put in the Option<Connections> variable outside
-                        // the loop is a hollowed-out shell which only serves as a marker that we've already seen a
                         validate_and_apply_connections(connections, &mut skeleton, &mut objects)?;
                         Ok(())
                     })?;

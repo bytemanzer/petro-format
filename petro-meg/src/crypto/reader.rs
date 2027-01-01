@@ -24,12 +24,13 @@ const DEFAULT_BUFFER_SIZE: usize = BLOCK_SIZE * 256;
 ///
 /// The underlying stream must be a multiple of the block size (128 bits/16 bytes), otherwise an
 /// `UnexpectedEof` error will be produced when the end of the stream is reached outside of a
+/// block boundary.
 pub(crate) struct DecryptingReader<R: ?Sized> {
     /// Decoder used to perform actual decryption.
     dec: Aes128CbcDec,
     /// Buffer for a fixed number of blocks. Len will always be a multiple of BLOCK_SIZE.
     buf: Box<[u8]>,
-    /// Position within the buffer that as been filled up to. Always <= decrypted.
+    /// Position within the buffer that has been read up to. Always <= decrypted.
     pos: usize,
     /// Position within the buffer that has been decrypted up to. Always <= filled and will always
     /// be a multiple of the block size.

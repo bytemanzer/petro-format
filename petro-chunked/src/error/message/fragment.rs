@@ -14,7 +14,7 @@ impl Display for Index {
     }
 }
 
-/// Gets a message framgent that prints `"field {name}"`.
+/// Gets a message fragment that prints `"index {idx}"`.
 pub fn index(idx: usize) -> Index {
     Index(idx)
 }
@@ -31,7 +31,7 @@ impl Display for Field {
     }
 }
 
-/// Gets a message framgent that prints `"field {name}"`.
+/// Gets a message fragment that prints `"field {name}"`.
 pub fn field(name: &'static str) -> Field {
     Field { name }
 }
@@ -122,7 +122,7 @@ impl<M: Display> Display for NamedMiniChunk<M> {
     }
 }
 
-/// Gets a message fragment which prints `"chunk 0x{id:0>8x} ({typename})"`.
+/// Gets a message fragment which prints `"mini-chunk 0x{id:0>2x} ({typename})"`.
 pub const fn named_mini_chunk<N>(id: u8, name: N) -> NamedMiniChunk<N> {
     NamedMiniChunk { id, name }
 }

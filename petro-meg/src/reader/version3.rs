@@ -92,7 +92,7 @@ impl ReaderState for ReadStateV3 {
             let names = read_names(&mut reader, self.num_filenames, options)?;
             (names, reader)
         };
-        disacard_leftovers(leftovers)?;
+        discard_leftovers(leftovers)?;
         Ok(names)
     }
 
@@ -131,7 +131,7 @@ impl ReaderState for ReadStateV3 {
                 DecryptingReader::new_with_capacity(reader, key, V3_FILE_RECORD_CONTENT_LEN);
             let record = read_v3_file_record(&mut reader, encrypted)?;
             trace!("Read record at index {file_index}: {record:?}");
-            disacard_leftovers(reader.into_inner())?;
+            discard_leftovers(reader.into_inner())?;
             record
         } else {
             read_v3_file_record(reader, encrypted)?
@@ -174,7 +174,7 @@ fn read_v3_file_record<R: Read>(
 
 /// Discard the leftovers from a 'Take' operation to ensure the underlying reader is positioned in
 /// the correct/expected place after.
-fn disacard_leftovers<R: Read>(mut reader: io::Take<&mut R>) -> io::Result<()> {
+fn discard_leftovers<R: Read>(mut reader: io::Take<&mut R>) -> io::Result<()> {
     // If there are bytes left unread after reading the names, skip them.
     if reader.limit() > 0 {
         let expected_discard = reader.limit();
@@ -182,7 +182,7 @@ fn disacard_leftovers<R: Read>(mut reader: io::Take<&mut R>) -> io::Result<()> {
         if discarded < expected_discard {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
-                "Ran out of data while seeking through the lefovers of a prior segment",
+                "Ran out of data while seeking through the leftovers of a prior segment",
             ));
         }
     }

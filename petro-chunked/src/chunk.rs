@@ -49,7 +49,7 @@ impl<'b> Chunk<'b> {
         self.id
     }
 
-    /// Gets the whether the chunk children flag was set.
+    /// Gets whether the chunk children flag was set.
     pub fn kind(&self) -> ChunkContentKind {
         self.kind
     }

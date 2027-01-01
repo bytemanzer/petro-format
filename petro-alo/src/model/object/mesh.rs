@@ -170,7 +170,7 @@ impl<'b> FromCursor<'b> for MeshInfo {
 /// Bounding box for a mesh.
 ///
 /// This is a basic AABB. I assume, but haven't checked, that if the mesh is rotated by being
-/// attached to a bone, the bounding mox would have to rotate with it. IDK; I have no use for the
+/// attached to a bone, the bounding box would have to rotate with it. IDK; I have no use for the
 /// mesh bounding box, it is provided for completeness.
 #[derive(Default, Debug, Copy, Clone)]
 pub struct BoundingBox {
@@ -226,9 +226,9 @@ impl<'b> FromCursor<'b> for BoundingBox {
 pub struct Submesh {
     /// Shader to use for this mesh.
     pub shader: Shader,
-    /// The vertex buffer's bone_indicies are actually an indirection, the indicies in bone_indices
-    /// point to the bone_mappings vector stored here. The indices here then refer to actual bone
-    /// indicies from the model's bones.
+    /// The vertex buffer's `bone_indices` are actually an indirection: the indices in `bone_indices`
+    /// point to the `bone_mappings` vector stored here. The indices here then refer to actual bone
+    /// indices from the model's bones.
     pub bone_mappings: Vec<usize>,
     /// Buffer of vertex indices. Each index here points into the vertex buffers, sets of 3
     /// vertices here make a triangle.
@@ -360,7 +360,7 @@ impl<'b> FromCursor<'b> for SubmeshData {
                 }
                 ids::SUBMESH_COLLISION => chunk.collect_chunks(&mut collision_tree)?,
                 _ => {
-                    return Err(chunk.expected(one_of!(INDEX_BUF, BUF_V1, BUF_V2, ANIM_MAP, COL)));
+                    return Err(chunk.expected(one_of![INDEX_BUF, BUF_V1, BUF_V2, ANIM_MAP, COL]));
                 }
             }
         }
@@ -476,7 +476,7 @@ bitflags! {
         /// Mesh should bind vertex texture coordinates (UVs).
         const TexCoords = 0x04;
         /// Mesh should bind vertex tangents and binormals. In newer engines, these are often
-        /// combined into a single 4D "bitangent" vector, though `petro-meg` does not force this.
+        /// combined into a single 4D "bitangent" vector, though `petro-alo` does not force this.
         const TangentBinormals = 0x08;
         /// Mesh should bind per-vertex colors.
         const Colors = 0x10;
@@ -582,7 +582,7 @@ pub struct SubmeshVertexData {
     pub binormals: Vec<[f32; 3]>,
     /// RGBA colors per vertex.
     pub colors: Vec<[f32; 4]>,
-    /// Indexes into the `bone_mappings` veector of the submesh, which identify which bones each
+    /// Indexes into the `bone_mappings` vector of the submesh, which identify which bones each
     /// vertex is associated with.
     ///
     /// Note: in the on-disk format of ALO files, these are 32 bits, but the file format only
@@ -814,13 +814,13 @@ impl<'b> FromCursor<'b> for Shader {
                         let ShaderParamChunk { name, value } = chunk.decode_data()?;
                         add_param(name, ShaderParam::Float4(value))
                     }
-                    _ => Err(chunk.expected(one_of!(
+                    _ => Err(chunk.expected(one_of![
                         shader_param::<i32>(ids::SUBMESH_MATERIAL_INT_PARAM),
                         shader_param::<f32>(ids::SUBMESH_MATERIAL_FLOAT_PARAM),
                         shader_param::<[f32; 3]>(ids::SUBMESH_MATERIAL_FLOAT3_PARAM),
                         shader_param::<PathBuf>(ids::SUBMESH_MATERIAL_TEX_PARAM),
                         shader_param::<[f32; 4]>(ids::SUBMESH_MATERIAL_FLOAT4_PARAM),
-                    ))),
+                    ])),
                 }
             })?;
         }
@@ -915,7 +915,7 @@ fn shader_param<T: DescribeType + 'static>(chunk_id: u32) -> impl Message {
 }
 
 /// A Collision tree is a structure intended to allow fast collision checking using integer
-/// comparisions. It is documented in the [sub-mesh
+/// comparisons. It is documented in the [sub-mesh
 /// data](https://modtools.petrolution.net/file-formats/alo-model-format.html#sub-mesh-data) section
 /// of the ALO format documentation.
 ///
@@ -938,7 +938,7 @@ fn shader_param<T: DescribeType + 'static>(chunk_id: u32) -> impl Message {
 ///     `end` end up being included in the bound. `round` nearest has a similar problem, you get
 ///     half a range outside on both start and end. The most consistent way I can think of would be
 ///     to use `floor` when comparing against start and `ceil` when comparing against end, but that
-///     would seem to cause extra floating-point ops, and avoidning extra floating point ops seems
+///     would seem to cause extra floating-point ops, and avoiding extra floating point ops seems
 ///     to be the whole point of this tree.
 ///
 ///     If we instead treat the bounds as fence segment numbers:
@@ -961,7 +961,7 @@ fn shader_param<T: DescribeType + 'static>(chunk_id: u32) -> impl Message {
 ///     normalization scheme I choose I get 10, does that count as inside the box? What about 20?
 /// *   Is this still actually faster than just doing floating point comparisons? A log tree is a
 ///     nice theoretical speedup, but it also creates a lot of branches. Is it really better to
-///     spend time converting to integers at each tree level before doing comparsions, or on modern
+///     spend time converting to integers at each tree level before doing comparisons, or on modern
 ///     float hardware and with CPU SIMD, is it faster to just use float or even skip the tree
 ///     entirely? (I don't know how modern physics engines work in enough though, maybe they all
 ///     build trees like this internally? BVH?)

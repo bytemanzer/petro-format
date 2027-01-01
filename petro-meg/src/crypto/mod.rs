@@ -10,7 +10,7 @@ pub(crate) mod writer;
 /// AES 128 Key and Initial Vector used to decrypt encrypted V3 files.
 #[derive(Clone)]
 pub struct Key {
-    /// 16 bit AES key.
+    /// 16-byte (128-bit) AES key.
     key: [u8; 16],
     /// Initial vector used for decryption.
     iv: [u8; 16],
