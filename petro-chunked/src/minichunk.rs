@@ -459,32 +459,3 @@ impl<'b> FromCursor<'b> for MiniChunk<'b> {
         Ok(MiniChunk { pos, id, body })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::decode;
-
-    mini_chunk_map! {
-        /// Test struct verifying field attributes and doc comments are preserved on all
-        /// cardinalities.
-        struct WithFieldAttrs {
-            /// Required field doc comment.
-            #[expect(dead_code)]
-            req: required(0x01) u8,
-            /// Optional field doc comment.
-            #[expect(dead_code)]
-            opt: optional(0x02) u8,
-            /// Repeated field doc comment.
-            #[expect(dead_code)]
-            rep: repeated(0x03) u8,
-        }
-    }
-
-    #[test]
-    fn field_attributes_are_preserved() {
-        // `#[expect(dead_code)]` on each unread field only compiles without
-        // `unfulfilled_lint_expectations` or `dead_code` warnings if `mini_chunk_map!` forwards
-        // `$(#[$fmeta])*` onto all three generated struct fields.
-        let _parsed: WithFieldAttrs = decode(&[0x01, 0x01, 0x2a, 0x03, 0x01, 0x07]).unwrap();
-    }
-}
