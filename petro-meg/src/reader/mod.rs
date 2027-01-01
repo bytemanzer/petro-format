@@ -187,11 +187,7 @@ pub enum MegReadError {
         "The File record at index {file_index} referenced name index {name_index} but another file \
         already has that name"
     )]
-    NameAlreadyUsed {
-        file_index: u32,
-        name_index: u32,
-        num_names: u32,
-    },
+    NameAlreadyUsed { file_index: u32, name_index: u32 },
     #[error(
         "The File record at index {file_index} expected its name to have a crc of {expected_crc}, \
         but the name's actual crc was {actual_crc}"
@@ -328,11 +324,8 @@ fn read_meg_meta<S: ReaderState, R: Read>(
                 num_names: state.num_filenames(),
             })?;
         let name = if options.validate_names_unique {
-            name.take().ok_or(MegReadError::NameAlreadyUsed {
-                file_index,
-                name_index: record.name,
-                num_names: state.num_filenames(),
-            })?
+            name.take()
+                .ok_or(MegReadError::NameAlreadyUsed { file_index, name_index: record.name })?
         } else {
             name.clone().unwrap()
         };
@@ -409,6 +402,7 @@ fn read_v1v2_file_record<R: Read>(reader: &mut R) -> Result<FileRecord, MegReadE
 }
 
 /// Entry for a file read from the mega file files table.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     /// The path/name of the file.
     name: MegPathBuf,
@@ -428,11 +422,21 @@ impl FileEntry {
     }
 
     /// Get the range of the original MEGA file occupied by this file's contents.
+    ///
+    /// Note that for encrypted V3 entries, the bytes in the archive are AES-128-CBC encrypted and
+    /// padded to 16-byte blocks while this range uses the unencrypted [`size`][Self::size], so
+    /// encrypted entries must be read through [`extract_from`][Self::extract_from] rather than
+    /// sliced directly.
     pub fn range(&self) -> Range<usize> {
         let start: usize = self.start.try_into().expect("start was outside the range of usize");
         let size: usize = self.size.try_into().expect("size was outside the range of usize");
         let end = start.checked_add(size).expect("start+size overflowed usize");
         start..end
+    }
+
+    /// Get the start offset of the file's contents in the MEGA file.
+    pub fn start(&self) -> u32 {
+        self.start
     }
 
     /// Get the size of the file's contents in the MEGA file.
