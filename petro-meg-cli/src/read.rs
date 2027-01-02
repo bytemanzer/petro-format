@@ -367,13 +367,11 @@ impl ExtractCmd {
         };
 
         let mut planned_extractions = Vec::with_capacity(files_to_extract.len());
-        let mut had_empty_name = false;
         for file in files_to_extract.iter() {
             let mut out_path = if self.flatten {
                 let Some(file_name) = file.name().file_name() else {
                     eprintln!("Cannot flatten entry with empty filename");
-                    had_empty_name = true;
-                    continue;
+                    exit(1);
                 };
                 PathBuf::from(file_name.as_str())
             } else {
@@ -382,9 +380,6 @@ impl ExtractCmd {
             self.convert_case_mode.convert(&mut out_path);
             let out_path = base_path.join(out_path);
             planned_extractions.push((file, out_path));
-        }
-        if had_empty_name {
-            exit(1);
         }
 
         if !self.allow_collisions {
