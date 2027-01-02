@@ -5,8 +5,8 @@ use glam::{UVec2, Vec3};
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::FormatDescription;
-use petro_chunked::mini_chunk_map;
 use petro_chunked::wireformat::{Bool32, Usize32};
+use petro_chunked::{cautious_vec, mini_chunk_map};
 
 use crate::context::DecodingConnection;
 use crate::ids;
@@ -36,14 +36,14 @@ impl<'b> FromCursor<'b> for Connections {
 
         let ConnectionCount { object_count, proxy_count, dazzle_count } =
             cursor.take_chunk_data(ids::CONNECTION_COUNT)?;
-        let mut objects = Vec::with_capacity(object_count);
+        let mut objects = cautious_vec(object_count);
         for idx in 0..object_count {
             let conn = cursor
                 .take_chunk_data_ctx(DecodingConnection(Object, idx), ids::CONNECTION_OBJECT)?;
             objects.push(conn);
         }
 
-        let mut proxies = Vec::with_capacity(proxy_count);
+        let mut proxies = cautious_vec(proxy_count);
         for idx in 0..proxy_count {
             let proxy = cursor
                 .take_chunk_data_ctx(DecodingConnection(Proxy, idx), ids::CONNECTION_PROXY)?;
@@ -51,7 +51,7 @@ impl<'b> FromCursor<'b> for Connections {
         }
 
         let dazzle_count = dazzle_count.unwrap_or(0);
-        let mut dazzles = Vec::with_capacity(dazzle_count);
+        let mut dazzles = cautious_vec(dazzle_count);
         for idx in 0..dazzle_count {
             let dazzle = cursor
                 .take_chunk_data_ctx(DecodingConnection(Dazzle, idx), ids::CONNECTION_DAZZLE)?;

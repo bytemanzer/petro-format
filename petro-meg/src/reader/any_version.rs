@@ -107,3 +107,16 @@ impl ReadMegMeta for Option<MegVersion> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guess_version_garbage_returns_error_without_oom() {
+        let err = GuessVersion.read_meg_meta(&b"AAAAAAAA"[..]).unwrap_err();
+        assert!(
+            matches!(err, MegReadError::IoError(e) if e.kind() == io::ErrorKind::UnexpectedEof)
+        );
+    }
+}

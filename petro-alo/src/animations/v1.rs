@@ -6,7 +6,7 @@ use petro_chunked::cursor::Cursor;
 use petro_chunked::error::message::{NamedChunk, named_chunk};
 use petro_chunked::error::{ChunkError, RequireExt as _};
 use petro_chunked::wireformat::Usize32;
-use petro_chunked::{mini_chunk_map, one_of};
+use petro_chunked::{cautious_vec, mini_chunk_map, one_of};
 
 use crate::context::DecodingBoneAnimation;
 use crate::ids;
@@ -35,7 +35,7 @@ pub(super) fn take_bones(
     num_frames: usize,
     num_bones: usize,
 ) -> Result<Vec<BoneAnimation>, ChunkError> {
-    let mut bones = Vec::with_capacity(num_bones);
+    let mut bones = cautious_vec(num_bones);
     for idx in 0..num_bones {
         let bone = cursor.take_with_ctx(DecodingBoneAnimation(idx), |cursor| {
             let chunk: Chunk = cursor.take()?;

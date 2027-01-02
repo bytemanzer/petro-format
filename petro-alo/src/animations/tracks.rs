@@ -3,6 +3,7 @@
 use std::fmt;
 
 use glam::{Quat, Vec3};
+use petro_chunked::cautious_vec;
 use petro_chunked::cursor::{Cursor, CursorPosContext as _, FromCursor};
 use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::{FormatDescription, decoding_index};
@@ -30,7 +31,7 @@ where
         return Ok(AnimationTrack::Constant(decode(first_raw)));
     }
 
-    let mut frames = Vec::with_capacity(num_frames);
+    let mut frames = cautious_vec(num_frames);
     frames.push(decode(first_raw));
     for idx in 1..num_frames {
         let raw: R = cursor.take_ctx(decoding_index(idx))?;
@@ -111,7 +112,7 @@ fn take_bitmask_track<T>(
         return Ok(AnimationTrack::Constant(map_bit(first_bit)));
     }
 
-    let mut frames = Vec::with_capacity(num_frames);
+    let mut frames = cautious_vec(num_frames);
     for frame in 0..num_frames {
         let bit = ((bytes[frame / 8] >> (frame % 8)) & 1) != 0;
         frames.push(map_bit(bit));
