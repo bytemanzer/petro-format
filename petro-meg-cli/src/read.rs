@@ -432,7 +432,7 @@ impl ExtractCmd {
     }
 }
 
-/// Converts the args to a
+/// Converts the reader CLI arguments into a [`ReadContext`].
 fn args_to_context(args: ReaderArgs) -> ReadContext {
     let file = match File::open(&args.source) {
         Ok(f) => f,
