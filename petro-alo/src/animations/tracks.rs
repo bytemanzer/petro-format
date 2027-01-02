@@ -3,10 +3,10 @@
 use std::fmt;
 
 use glam::{Quat, Vec3};
-use petro_chunked::cautious_vec;
 use petro_chunked::cursor::{Cursor, CursorPosContext as _, FromCursor};
 use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::{FormatDescription, decoding_index};
+use petro_chunked::hardening::cautious_vec;
 
 use crate::visibility::Visibility;
 

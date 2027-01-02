@@ -6,8 +6,9 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
 use petro_chunked::error::{ChunkError, ChunkErrorKind};
+use petro_chunked::hardening::cautious_vec;
+use petro_chunked::one_of;
 use petro_chunked::wireformat::{OptUsize32, TransformMat, Usize32};
-use petro_chunked::{cautious_vec, one_of};
 
 use crate::context::DecodingBone;
 use crate::ids;

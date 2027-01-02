@@ -5,8 +5,9 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::Cursor;
 use petro_chunked::error::message::{NamedChunk, named_chunk};
 use petro_chunked::error::{ChunkError, RequireExt as _};
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::wireformat::Usize32;
-use petro_chunked::{cautious_vec, mini_chunk_map, one_of};
+use petro_chunked::{mini_chunk_map, one_of};
 
 use crate::context::DecodingBoneAnimation;
 use crate::ids;

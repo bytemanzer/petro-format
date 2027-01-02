@@ -5,8 +5,9 @@ use glam::{UVec2, Vec3};
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::ChunkError;
 use petro_chunked::error::message::FormatDescription;
+use petro_chunked::hardening::cautious_vec;
+use petro_chunked::mini_chunk_map;
 use petro_chunked::wireformat::{Bool32, Usize32};
-use petro_chunked::{cautious_vec, mini_chunk_map};
 
 use crate::context::DecodingConnection;
 use crate::ids;

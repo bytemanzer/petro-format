@@ -5,8 +5,9 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::Cursor;
 use petro_chunked::error::message::{NamedChunk, named_chunk};
 use petro_chunked::error::{ChunkError, ChunkErrorKind, for_each_unanchored_ctx};
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::wireformat::{OptUsize16, Usize32};
-use petro_chunked::{cautious_vec, mini_chunk_map, one_of};
+use petro_chunked::{mini_chunk_map, one_of};
 use tracing::warn;
 
 use crate::context::{DecodingBoneAnimation, ValidatingBoneAnimation};

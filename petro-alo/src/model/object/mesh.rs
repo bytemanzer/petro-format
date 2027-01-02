@@ -17,9 +17,10 @@ use petro_chunked::error::{
     ChunkError, ChunkErrorKind, Message, RequireExt, for_each_unanchored_ctx,
     with_unanchored_context,
 };
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::minichunk::MiniChunk;
 use petro_chunked::wireformat::{Bool32, Usize16, Usize32, VecUsize32};
-use petro_chunked::{cautious_vec, mini_chunk_map, one_of};
+use petro_chunked::{mini_chunk_map, one_of};
 use tracing::warn;
 
 use crate::context::{
