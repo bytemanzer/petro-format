@@ -50,7 +50,7 @@
 //! let files = MegV1.read_meg_meta(data).unwrap();
 //! ```
 //!
-//! `read_meg_meta` works on any type which implements `read`.
+//! `read_meg_meta` works on any type which implements [`Read`][std::io::Read].
 //!
 //! The [`FileEntry`][reader::FileEntry] does not contain the actual file contents. To get the
 //! contents, you have two options depending on what your file source is. If you have the complete
@@ -68,7 +68,7 @@
 //! }
 //! ```
 //!
-//! If instead your data is a type which implements Seek, you can use
+//! If instead your data is a type which implements [`Seek`][std::io::Seek], you can use
 //! [`extract_from`][reader::FileEntry::extract_from] to seek to the start and get a reader which
 //! will limit to just the contents.
 //!
@@ -90,7 +90,7 @@
 //! To extract Version 3 MEGA files which are encrypted, you must provide a
 //! [`MegReadOptions`][reader::MegReadOptions] with the appropriate [`Key`][crypto::Key]. A key
 //! consists of 16 bytes, and depends on the game you are extracting from. I do not provide keys,
-//! however you can find keys for some petroglyph games on the bottom of the [Petrolution Mod Tools
+//! however you can find keys for some Petroglyph games on the bottom of the [Petrolution Mod Tools
 //! MEGA File page](https://modtools.petrolution.net/file-formats/meg-format.html).
 //!
 //! ### Format Guessing
