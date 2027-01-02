@@ -5,6 +5,7 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::Cursor;
 use petro_chunked::error::message::{NamedChunk, named_chunk};
 use petro_chunked::error::{ChunkError, ChunkErrorKind, for_each_unanchored_ctx};
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::wireformat::{OptUsize16, Usize32};
 use petro_chunked::{mini_chunk_map, one_of};
 use tracing::warn;
@@ -56,7 +57,7 @@ pub(super) fn take_bones(
         named_chunk(ids::ANIMATION_PACKED_TRANS, "PackedTranslations");
     const PACKED_SCALE: NamedChunk<&str> = named_chunk(ids::ANIMATION_PACKED_SCALE, "PackedScales");
 
-    let mut pending_bones = Vec::with_capacity(num_bones);
+    let mut pending_bones = cautious_vec(num_bones);
     for idx in 0..num_bones {
         let pending = cursor.take_with_ctx(DecodingBoneAnimation(idx), |cursor| {
             let chunk: Chunk = cursor.take()?;

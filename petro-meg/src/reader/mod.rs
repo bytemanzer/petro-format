@@ -304,7 +304,7 @@ fn read_meg_meta<S: ReaderState, R: Read>(
     }
     let mut names = state.read_names(&mut reader, options)?;
 
-    let mut files = Vec::with_capacity(state.num_files() as usize);
+    let mut files = cautious_vec(state.num_files() as usize);
     for file_index in 0..state.num_files() {
         let record = state.read_file_record(&mut reader, options, file_index)?;
         if record.index != file_index {
@@ -353,13 +353,21 @@ fn read_meg_meta<S: ReaderState, R: Read>(
     Ok(files)
 }
 
+/// Creates a [`Vec`] preallocated for up to `count` elements, capped to at most 1 MiB of initial
+/// capacity so a corrupt header count cannot trigger a multi-gigabyte allocation abort.
+fn cautious_vec<T>(count: usize) -> Vec<T> {
+    const MAX_PREALLOC_BYTES: usize = 1024 * 1024;
+    let max_elems = MAX_PREALLOC_BYTES / size_of::<T>().max(1);
+    Vec::with_capacity(count.min(max_elems))
+}
+
 /// Read all the file names from the given reader.
 fn read_names<R: Read>(
     mut reader: R,
     num_filenames: u32,
     options: &MegReadOptions,
 ) -> Result<Vec<Option<MegPathBuf>>, MegReadError> {
-    let mut names = Vec::with_capacity(num_filenames as usize);
+    let mut names = cautious_vec(num_filenames as usize);
     // Read the number of entries needed to fill the names table.
     for name_index in 0..num_filenames {
         // All versions use the same u16 file name length.

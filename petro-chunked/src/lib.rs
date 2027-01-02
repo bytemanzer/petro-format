@@ -345,6 +345,7 @@ use crate::error::message::typed_input;
 pub mod chunk;
 pub mod cursor;
 pub mod error;
+pub mod hardening;
 pub mod minichunk;
 pub mod wireformat;
 

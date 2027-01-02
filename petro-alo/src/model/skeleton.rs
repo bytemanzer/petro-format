@@ -6,6 +6,7 @@ use petro_chunked::chunk::Chunk;
 use petro_chunked::cursor::{Cursor, FromCursor};
 use petro_chunked::error::message::{FormatDescription, decoding_field, typed_chunk};
 use petro_chunked::error::{ChunkError, ChunkErrorKind};
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::one_of;
 use petro_chunked::wireformat::{OptUsize32, TransformMat, Usize32};
 
@@ -35,7 +36,7 @@ impl<'b> FromCursor<'b> for Skeleton {
         let chunk: Chunk = cursor.take()?;
         let SkeletonHeader { bone_count } = chunk.expect_data(ids::BONE_COUNT)?;
 
-        let mut bones = Vec::with_capacity(bone_count);
+        let mut bones = cautious_vec(bone_count);
         for idx in 0..bone_count {
             cursor.take_with_ctx(DecodingBone(idx), |cursor| {
                 let chunk: Chunk = cursor.take()?;

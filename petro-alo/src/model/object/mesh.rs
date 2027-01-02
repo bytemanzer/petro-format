@@ -17,6 +17,7 @@ use petro_chunked::error::{
     ChunkError, ChunkErrorKind, Message, RequireExt, for_each_unanchored_ctx,
     with_unanchored_context,
 };
+use petro_chunked::hardening::cautious_vec;
 use petro_chunked::minichunk::MiniChunk;
 use petro_chunked::wireformat::{Bool32, Usize16, Usize32, VecUsize32};
 use petro_chunked::{mini_chunk_map, one_of};
@@ -397,7 +398,7 @@ fn take_index_buf(
     num_verts: usize,
     num_primitives: usize,
 ) -> Result<Vec<[u16; 3]>, ChunkError> {
-    let mut primitives = Vec::with_capacity(num_primitives);
+    let mut primitives = cautious_vec(num_primitives);
     for idx in 0..num_primitives {
         let prim = cursor.take_with_ctx(DecodingPrimitive(idx), |cursor| {
             let pos = cursor.pos();
@@ -609,20 +610,20 @@ impl SubmeshVertexData {
             if format.contains(field) { capacity } else { 0 }
         };
         Self {
-            positions: Vec::with_capacity(cap(VertexFormat::Positions)),
-            normals: Vec::with_capacity(cap(VertexFormat::Normals)),
+            positions: cautious_vec(cap(VertexFormat::Positions)),
+            normals: cautious_vec(cap(VertexFormat::Normals)),
             tex_coords: [
-                Vec::with_capacity(cap(VertexFormat::TexCoords)),
-                Vec::with_capacity(cap(VertexFormat::TexCoords)),
-                Vec::with_capacity(cap(VertexFormat::TexCoords)),
-                Vec::with_capacity(cap(VertexFormat::TexCoords)),
+                cautious_vec(cap(VertexFormat::TexCoords)),
+                cautious_vec(cap(VertexFormat::TexCoords)),
+                cautious_vec(cap(VertexFormat::TexCoords)),
+                cautious_vec(cap(VertexFormat::TexCoords)),
             ],
-            tangents: Vec::with_capacity(cap(VertexFormat::TangentBinormals)),
-            binormals: Vec::with_capacity(cap(VertexFormat::TangentBinormals)),
-            colors: Vec::with_capacity(cap(VertexFormat::Colors)),
-            bone_indices: Vec::with_capacity(cap(VertexFormat::Bones)),
-            bone_weights: Vec::with_capacity(cap(VertexFormat::Bones)),
-            grass_centroids: Vec::with_capacity(cap(VertexFormat::GrassCentroids)),
+            tangents: cautious_vec(cap(VertexFormat::TangentBinormals)),
+            binormals: cautious_vec(cap(VertexFormat::TangentBinormals)),
+            colors: cautious_vec(cap(VertexFormat::Colors)),
+            bone_indices: cautious_vec(cap(VertexFormat::Bones)),
+            bone_weights: cautious_vec(cap(VertexFormat::Bones)),
+            grass_centroids: cautious_vec(cap(VertexFormat::GrassCentroids)),
         }
     }
 
@@ -991,7 +992,7 @@ impl FormatDescription for CollisionTree {
 impl<'b> FromCursor<'b> for CollisionTree {
     fn take_from(cursor: &mut Cursor<'b>) -> Result<Self, ChunkError> {
         let header: CollisionHeader = cursor.take_chunk_data(ids::SUBMESH_COLLISION_HEADER)?;
-        let mut nodes = Vec::with_capacity(header.num_nodes);
+        let mut nodes = cautious_vec(header.num_nodes);
         let chunk: Chunk = cursor.take()?;
         chunk.expect_data_with(ids::SUBMESH_COLLISION_NODES, "CollisionNodes", |cursor| {
             for idx in 0..header.num_nodes {
@@ -1000,7 +1001,7 @@ impl<'b> FromCursor<'b> for CollisionTree {
             }
             Ok(())
         })?;
-        let mut triangle_mapping = Vec::with_capacity(header.num_primitives);
+        let mut triangle_mapping = cautious_vec(header.num_primitives);
         let chunk: Chunk = cursor.take()?;
         chunk.expect_data_with(ids::SUBMESH_COLLISION_MAPPING, "CollisionMapping", |cursor| {
             for idx in 0..header.num_primitives {
