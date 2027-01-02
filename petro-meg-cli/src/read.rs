@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{self, BufReader};
 use std::num::ParseIntError;
@@ -187,9 +187,17 @@ pub(crate) struct ExtractCmd {
     /// If true, extract all files.
     #[arg(long, conflicts_with = "files")]
     all: bool,
-    /// If set, remove the path from the extracted files.
-    #[arg(long)]
+    /// If set, remove the directory path from the extracted files.
+    #[arg(long, conflicts_with = "out", conflicts_with = "print")]
     flatten: bool,
+    /// Allow multiple files to extract to the same output path (for example when using --flatten
+    /// or --convert-case), overwriting earlier files in archive order.
+    #[arg(
+        long = "allow-collisions",
+        conflicts_with = "out",
+        conflicts_with = "print"
+    )]
+    allow_collisions: bool,
     /// How to handle case in MEGA file path names. On windows, file names are treated as
     /// case-insensitive, which isn't true for other operating systems. When working with MEGA files
     /// on other systems, it can be helpful to force file names into a consistent case.
@@ -357,10 +365,50 @@ impl ExtractCmd {
             Some(dir) => dir,
             None => Path::new(""),
         };
+
+        let mut planned_extractions = Vec::with_capacity(files_to_extract.len());
+        let mut had_empty_name = false;
         for file in files_to_extract.iter() {
-            let mut out_path = file.name().to_path_buf();
+            let mut out_path = if self.flatten {
+                let Some(file_name) = file.name().file_name() else {
+                    eprintln!("Cannot flatten entry with empty filename");
+                    had_empty_name = true;
+                    continue;
+                };
+                PathBuf::from(file_name.as_str())
+            } else {
+                file.name().to_path_buf()
+            };
             self.convert_case_mode.convert(&mut out_path);
             let out_path = base_path.join(out_path);
+            planned_extractions.push((file, out_path));
+        }
+        if had_empty_name {
+            exit(1);
+        }
+
+        if !self.allow_collisions {
+            let mut seen: BTreeMap<&Path, Vec<&MegPath>> = BTreeMap::new();
+            for (file, out_path) in &planned_extractions {
+                seen.entry(out_path.as_path()).or_default().push(file.name());
+            }
+            let collisions: Vec<_> =
+                seen.into_iter().filter(|(_, sources)| sources.len() > 1).collect();
+            if !collisions.is_empty() {
+                eprintln!(
+                    "Extraction aborted due to colliding output paths (pass --allow-collisions to overwrite):"
+                );
+                for (out_path, sources) in collisions {
+                    eprintln!("  {}:", out_path.display());
+                    for source in sources {
+                        eprintln!("    {source}");
+                    }
+                }
+                exit(1);
+            }
+        }
+
+        for (file, out_path) in &planned_extractions {
             if self.dry_run {
                 println!(
                     "Would extract {} bytes from {} to {}",
@@ -371,13 +419,14 @@ impl ExtractCmd {
             } else {
                 println!("Extracting {} to {}", file.name(), out_path.display());
                 if let Some(parent) = out_path.parent()
+                    && !parent.as_os_str().is_empty()
                     && let Err(e) = std::fs::create_dir_all(parent)
                 {
                     eprintln!("Failed to create output directory {}: {e}", parent.display());
                     eprintln!("Skipping file {}", file.name());
                     continue;
                 }
-                if let Err(e) = write_to(&out_path, context.read_file(file)) {
+                if let Err(e) = write_to(out_path, context.read_file(file)) {
                     eprintln!("Failed to write output file {}: {e}", out_path.display());
                     eprintln!("Skipping file {}", file.name());
                     continue;
